@@ -1,5 +1,102 @@
 # Community Q&A App
 
+A community question-and-answer / knowledge base app.
+
+**Stack:** Express 5 + PostgreSQL (Prisma 7) API in [`server/`](server/), React (Vite) in [`client/`](client/).
+
+## Getting started
+
+### Prerequisites
+
+- [Node.js](https://nodejs.org/) 20.19 or newer (developed on 24)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) for the local PostgreSQL database (or any PostgreSQL 15+ you already have)
+- Git, and optionally [Postman](https://www.postman.com/downloads/)
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/Muhammad-Mouid-Ali/Community-Q-A-App.git
+cd Community-Q-A-App/server
+npm install          # also runs `prisma generate`
+```
+
+### 2. Start PostgreSQL in Docker
+
+Pick your own password in place of `choose-a-password`:
+
+```bash
+docker run -d --name community-qa-postgres --restart unless-stopped \
+  -e POSTGRES_USER=community_qa \
+  -e POSTGRES_PASSWORD=choose-a-password \
+  -e POSTGRES_DB=community_qa \
+  -p 5433:5432 \
+  -v community-qa-pgdata:/var/lib/postgresql/data \
+  postgres:17
+```
+
+It listens on port **5433** so it doesn't clash with any other Postgres on 5432. On Windows PowerShell, put the command on one line (or replace each `\` with a backtick `` ` ``).
+
+### 3. Configure the server
+
+Copy the example env file and fill it in:
+
+```bash
+cp .env.example .env      # PowerShell: Copy-Item .env.example .env
+```
+
+| Variable | What to put there |
+|---|---|
+| `DATABASE_URL` | `postgresql://community_qa:choose-a-password@localhost:5433/community_qa?schema=public` |
+| `JWT_SECRET` | A long random string. Generate one with `node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"` |
+| `JWT_EXPIRES_IN` | Token lifetime, e.g. `7d` |
+| `PORT` | `5000` |
+| `SUPERADMIN_EMAIL`, `SUPERADMIN_USERNAME`, `SUPERADMIN_PASSWORD` | The superadmin account the seed creates (username lowercase; password 12+ characters) |
+| `SEED_SAMPLE_PASSWORD` | Password for the sample users (`alice`, `bob`, `carol`, admin `dave`, all `@example.com`) |
+
+`.env` is gitignored; never commit it.
+
+### 4. Create the tables and seed data
+
+```bash
+npx prisma migrate dev    # applies prisma/migrations to the database
+npx prisma db seed        # creates the superadmin + sample data (dev only, safe to re-run)
+```
+
+Shortcuts: `npm run db:migrate`, `npm run db:seed`, `npm run db:studio` (browse the data in Prisma Studio).
+
+### 5. Run the API
+
+```bash
+npm run dev               # nodemon, restarts on file changes
+```
+
+- Health check: <http://localhost:5000/health>
+- **API docs (Swagger UI): <http://localhost:5000/api-docs>** — click **Authorize** and paste a JWT to call protected endpoints
+- Raw OpenAPI JSON: <http://localhost:5000/api-docs.json>
+
+### 6. Run the client
+
+In a second terminal:
+
+```bash
+cd client
+npm install
+npm run dev               # Vite prints the local URL, usually http://localhost:5173
+```
+
+### 7. Postman
+
+1. In Postman, **Import** both files from [`server/postman/`](server/postman/):
+   - `Community-QA.postman_collection.json`
+   - `Community-QA.local.postman_environment.json`
+2. Select the **Community Q&A - Local** environment (top right).
+3. Variables:
+   - `baseUrl`: `http://localhost:5000`
+   - `token`: sent as `Authorization: Bearer {{token}}` on every request. The **Login** request saves it automatically once auth is built; you can also paste a JWT in by hand.
+   - `samplePassword`: set it to your `SEED_SAMPLE_PASSWORD` to log in as the sample users.
+
+You can also import `http://localhost:5000/api-docs.json` into Postman to get a request for every documented endpoint.
+
 ## Database Schema
 
 PostgreSQL, managed with Prisma 7. The source of truth is [`server/prisma/schema.prisma`](server/prisma/schema.prisma); the SQL that actually built the database is in [`server/prisma/migrations/`](server/prisma/migrations/). Every foreign key, unique constraint, index and check below exists **in the database itself**, not just in application code.
