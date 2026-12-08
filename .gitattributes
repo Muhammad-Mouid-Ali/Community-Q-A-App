@@ -1,0 +1,3 @@
+# Prisma checksums applied migrations; keep their line endings identical on every OS
+server/prisma/migrations/**/*.sql text eol=lf
+server/prisma/migrations/migration_lock.toml text eol=lf

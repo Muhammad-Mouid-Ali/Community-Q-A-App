@@ -1,13 +1,177 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// Community Q&A: database schema
+//
+// Conventions
+// - Models are PascalCase in code and map to snake_case tables/columns in Postgres.
+// - All timestamps are timestamptz with millisecond precision.
+// - Every foreign key, unique constraint and index below is created in the database.
+// - A few rules Prisma's schema language cannot express (CHECK constraints, the
+//   pg_trgm extension) are added by hand in the init migration SQL; see
+//   prisma/migrations/*_init/migration.sql.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+enum Role {
+  USER       @map("user")
+  ADMIN      @map("admin")
+  SUPERADMIN @map("superadmin")
+
+  @@map("role")
+}
+
+enum NotificationType {
+  POST_COMMENT  @map("post_comment") // someone commented on your post
+  COMMENT_REPLY @map("comment_reply") // someone replied to your comment
+  ROLE_CHANGE   @map("role_change") // a superadmin promoted/demoted you
+
+  @@map("notification_type")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  /// 3-30 chars of a-z, 0-9, _ (CHECK). Lowercase so uniqueness is case-insensitive.
+  username     String   @unique @db.VarChar(30)
+  /// Stored lowercased; a CHECK constraint enforces it so uniqueness is case-insensitive.
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         Role     @default(USER)
+  bio          String?  @db.VarChar(500)
+  avatarUrl    String?  @map("avatar_url") @db.VarChar(2048)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  posts                  Post[]
+  comments               Comment[]
+  votes                  Vote[]
+  notifications          Notification[] @relation("NotificationRecipient")
+  triggeredNotifications Notification[] @relation("NotificationActor")
+
+  @@index([role])
+  @@map("users")
+}
+
+model Post {
+  id            Int      @id @default(autoincrement())
+  authorId      Int      @map("author_id")
+  title         String   @db.VarChar(200)
+  /// Markdown source. Render and sanitize on the client.
+  content       String
+  coverImageUrl String?  @map("cover_image_url") @db.VarChar(2048)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments      Comment[]
+  votes         Vote[]
+  tags          PostTag[]
+  notifications Notification[]
+
+  @@index([authorId])
+  @@index([createdAt(sort: Desc)])
+  // Trigram indexes make keyword search (ILIKE '%term%') on title/content fast.
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "posts_title_trgm_idx")
+  @@index([content(ops: raw("gin_trgm_ops"))], type: Gin, map: "posts_content_trgm_idx")
+  @@map("posts")
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  postId    Int      @map("post_id")
+  authorId  Int      @map("author_id")
+  /// Null for a top-level comment; set for a reply. The parent must be on the same post.
+  parentId  Int?     @map("parent_id")
+  /// Markdown source.
+  content   String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  post    Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  // Composite FK (parent_id, post_id) -> comments(id, post_id): a reply can only
+  // point at a comment on the same post. Deleting a comment deletes its replies.
+  parent  Comment?  @relation("CommentReplies", fields: [parentId, postId], references: [id, postId], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+
+  votes         Vote[]
+  notifications Notification[]
+
+  @@unique([id, postId]) // target of the composite FK above
+  @@index([postId, createdAt])
+  @@index([parentId])
+  @@index([authorId])
+  @@map("comments")
+}
+
+/// One row per user per item. Exactly one of postId / commentId is set (CHECK).
+model Vote {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  postId    Int?     @map("post_id")
+  commentId Int?     @map("comment_id")
+  /// +1 = upvote, -1 = downvote (CHECK). SUM(value) gives the score.
+  value     Int      @db.SmallInt
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post    Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@unique([userId, commentId])
+  @@index([postId])
+  @@index([commentId])
+  @@map("votes")
+}
+
+model Tag {
+  id        Int      @id @default(autoincrement())
+  /// Stored lowercased (CHECK), e.g. "javascript".
+  name      String   @unique @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  posts PostTag[]
+
+  @@map("tags")
+}
+
+model PostTag {
+  postId Int @map("post_id")
+  tagId  Int @map("tag_id")
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tagId])
+  @@index([tagId])
+  @@map("post_tags")
+}
+
+model Notification {
+  id          Int              @id @default(autoincrement())
+  recipientId Int              @map("recipient_id")
+  /// Who caused it; null if that user was deleted or it came from the system.
+  actorId     Int?             @map("actor_id")
+  type        NotificationType
+  postId      Int?             @map("post_id")
+  commentId   Int?             @map("comment_id")
+  isRead      Boolean          @default(false) @map("is_read")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  recipient User     @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     User?    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  post      Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment   Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  // "My unread notifications, newest first"
+  @@index([recipientId, isRead, createdAt(sort: Desc)])
+  @@index([actorId])
+  @@index([postId])
+  @@index([commentId])
+  @@map("notifications")
 }
