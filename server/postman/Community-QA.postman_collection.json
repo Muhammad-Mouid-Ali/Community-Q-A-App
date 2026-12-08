@@ -1,0 +1,109 @@
+{
+  "info": {
+    "name": "Community Q&A API",
+    "description": "Requests for the Community Q&A server.\n\nImport this together with `Community-QA.local.postman_environment.json` and select the **Community Q&A - Local** environment.\n\n- `{{baseUrl}}` is the server address (default http://localhost:5000).\n- `{{token}}` is sent as `Authorization: Bearer {{token}}` on every request (set at collection level). The Login request saves it automatically once the auth routes exist; until then you can paste a JWT into the environment.\n\nThe full, always-current list of endpoints is at {{baseUrl}}/api-docs (Swagger), and {{baseUrl}}/api-docs.json can be imported into Postman directly.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] },
+            "description": "Returns `{ status: \"ok\" }` when the server is up."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status is ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OpenAPI spec (JSON)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api-docs.json", "host": ["{{baseUrl}}"], "path": ["api-docs.json"] },
+            "description": "The Swagger/OpenAPI document. Open {{baseUrl}}/api-docs in a browser for the interactive UI."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth (routes not built yet)",
+      "description": "Planned endpoints. They return 404 until the auth routes are implemented; the Login test script already stores the returned token in the `token` environment variable.",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"newuser\",\n  \"email\": \"newuser@example.com\",\n  \"password\": \"change-me-123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+          }
+        },
+        {
+          "name": "Login (saves token)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"{{samplePassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  const token = body.token || (body.data && body.data.token);",
+                  "  if (token) {",
+                  "    pm.environment.set('token', token);",
+                  "    console.log('Saved token to environment');",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Current user",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/auth/me", "host": ["{{baseUrl}}"], "path": ["api", "auth", "me"] },
+            "description": "Uses the collection's Bearer {{token}}."
+          }
+        }
+      ]
+    }
+  ]
+}
