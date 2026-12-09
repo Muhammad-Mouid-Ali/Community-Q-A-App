@@ -52,7 +52,7 @@
     },
     {
       "name": "Auth",
-      "description": "Register is built. Login and Current user are planned and return 404 until those routes exist; the Login test script already stores the returned token in the `token` environment variable.\n\nRun the three Register requests in order: the first makes a fresh account each time, the second re-sends it to get a 409, the third sends bad input to get a 400.",
+      "description": "Register and Login are built. Current user is planned and returns 404 until that route exists.\n\n**Login** uses the seeded user alice, so set `samplePassword` in the environment to the `SEED_SAMPLE_PASSWORD` from server/.env. On success it saves the returned JWT to the `token` environment variable, which every protected request then sends.\n\nRun the three Register requests in order: the first makes a fresh account each time, the second re-sends it to get a 409, the third sends bad input to get a 400.",
       "item": [
         {
           "name": "Register",
@@ -170,14 +170,66 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "if (pm.response.code === 200) {",
-                  "  const body = pm.response.json();",
-                  "  const token = body.token || (body.data && body.data.token);",
-                  "  if (token) {",
-                  "    pm.environment.set('token', token);",
-                  "    console.log('Saved token to environment');",
-                  "  }",
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('returns a token', () => pm.expect(body.token).to.be.a('string'));",
+                  "pm.test('no password hash in response', () => pm.expect(body.user).to.not.have.property('passwordHash'));",
+                  "if (pm.response.code === 200 && body.token) {",
+                  "  pm.environment.set('token', body.token);",
+                  "  console.log('Saved token to environment');",
                   "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login - wrong password (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"definitely-wrong-1\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] },
+            "description": "A real email with the wrong password. Gives the same 401 message as an unknown email."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('generic message', () => pm.expect(pm.response.json().error.message).to.eql('Invalid email or password.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login - unknown email (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nobody-here@example.com\",\n  \"password\": \"change-me-123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] },
+            "description": "An email with no account. The response is identical to a wrong password, so it does not reveal which emails are registered."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('same generic message', () => pm.expect(pm.response.json().error.message).to.eql('Invalid email or password.'));"
                 ]
               }
             }
