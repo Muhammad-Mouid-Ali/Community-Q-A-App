@@ -8,6 +8,10 @@
     "type": "bearer",
     "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
   },
+  "variable": [
+    { "key": "regUsername", "value": "", "description": "Set by the Register pre-request script." },
+    { "key": "regEmail", "value": "", "description": "Set by the Register pre-request script." }
+  ],
   "item": [
     {
       "name": "System",
@@ -47,8 +51,8 @@
       ]
     },
     {
-      "name": "Auth (routes not built yet)",
-      "description": "Planned endpoints. They return 404 until the auth routes are implemented; the Login test script already stores the returned token in the `token` environment variable.",
+      "name": "Auth",
+      "description": "Register is built. Login and Current user are planned and return 404 until those routes exist; the Login test script already stores the returned token in the `token` environment variable.\n\nRun the three Register requests in order: the first makes a fresh account each time, the second re-sends it to get a 409, the third sends bad input to get a 400.",
       "item": [
         {
           "name": "Register",
@@ -58,10 +62,95 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"newuser\",\n  \"email\": \"newuser@example.com\",\n  \"password\": \"change-me-123\"\n}"
+              "raw": "{\n  \"username\": \"{{regUsername}}\",\n  \"email\": \"{{regEmail}}\",\n  \"password\": \"change-me-123\",\n  \"role\": \"superadmin\"\n}"
             },
-            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
-          }
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] },
+            "description": "Creates a new account with a unique username/email each run. The body also sends `\"role\": \"superadmin\"` to show it is ignored: the new user is always `USER`."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Fresh username/email every run, saved so 'Register - duplicate' can reuse them.",
+                  "const suffix = Date.now().toString(36);",
+                  "pm.collectionVariables.set('regUsername', 'user_' + suffix);",
+                  "pm.collectionVariables.set('regEmail', 'user_' + suffix + '@example.com');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const user = pm.response.json().user;",
+                  "pm.test('returns the user', () => pm.expect(user.username).to.eql(pm.collectionVariables.get('regUsername')));",
+                  "pm.test('role is USER even though body said superadmin', () => pm.expect(user.role).to.eql('USER'));",
+                  "pm.test('no password hash in response', () => pm.expect(user).to.not.have.property('passwordHash'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register - duplicate (409)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{regUsername}}\",\n  \"email\": \"{{regEmail}}\",\n  \"password\": \"change-me-123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] },
+            "description": "Send after **Register**: reuses the same username and email, so the server answers 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "const details = pm.response.json().error.details;",
+                  "pm.test('says which fields are taken', () => {",
+                  "  pm.expect(details).to.have.property('username');",
+                  "  pm.expect(details).to.have.property('email');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register - invalid input (400)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"a!\",\n  \"email\": \"not-an-email\",\n  \"password\": \"short\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] },
+            "description": "Every field is wrong, so the 400 response lists a message for each one."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "const details = pm.response.json().error.details;",
+                  "pm.test('one message per bad field', () => pm.expect(details).to.have.all.keys('username', 'email', 'password'));"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Login (saves token)",

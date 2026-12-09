@@ -30,12 +30,44 @@ const spec = swaggerJsdoc({
             },
           },
         },
+        ValidationError: {
+          type: 'object',
+          properties: {
+            error: {
+              type: 'object',
+              properties: {
+                message: { type: 'string', example: 'Validation failed' },
+                details: {
+                  type: 'object',
+                  description: 'One message per invalid field.',
+                  additionalProperties: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+        User: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer', example: 7 },
+            username: { type: 'string', example: 'newuser' },
+            email: { type: 'string', format: 'email', example: 'newuser@example.com' },
+            role: { type: 'string', enum: ['USER', 'ADMIN', 'SUPERADMIN'], example: 'USER' },
+            bio: { type: 'string', nullable: true, example: null },
+            avatarUrl: { type: 'string', nullable: true, example: null },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+        },
       },
     },
     // Endpoints are protected by default; public ones override with `security: []`.
     security: [{ bearerAuth: [] }],
   },
-  apis: [path.join(__dirname, '../routes/*.js'), path.join(__dirname, '../index.js')],
+  // Glob patterns need forward slashes, even on Windows, or no files match.
+  apis: [path.join(__dirname, '../routes/*.js'), path.join(__dirname, '../index.js')].map((p) =>
+    p.replace(/\\/g, '/'),
+  ),
 });
 
 module.exports = spec;
