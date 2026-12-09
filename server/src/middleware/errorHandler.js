@@ -18,6 +18,8 @@ function errorHandler(err, req, res, next) {
   res.status(status).json({
     error: {
       message: status >= 500 && isProd ? 'Internal server error' : err.message,
+      // Per-field messages from validation (400) or conflicts (409), if any
+      ...(err.details ? { details: err.details } : {}),
       ...(isProd ? {} : { stack: err.stack }),
     },
   });
