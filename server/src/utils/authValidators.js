@@ -45,4 +45,18 @@ function validateRegister(body) {
   return { value: { username, email, password }, errors };
 }
 
-module.exports = { validateRegister };
+// Login only checks that both fields are present. Format rules are not repeated
+// here: a badly formed email simply won't match any account, and we don't want to
+// tell people anything about why a login failed.
+function validateLogin(body) {
+  const errors = {};
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+
+  if (!email) errors.email = 'Email is required.';
+  if (!password) errors.password = 'Password is required.';
+
+  return { value: { email, password }, errors };
+}
+
+module.exports = { validateRegister, validateLogin };

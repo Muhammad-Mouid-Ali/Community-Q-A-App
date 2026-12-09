@@ -1,7 +1,7 @@
 const express = require('express');
 const validate = require('../middleware/validate');
-const { validateRegister } = require('../utils/authValidators');
-const { register } = require('../controllers/auth.controller');
+const { validateRegister, validateLogin } = require('../utils/authValidators');
+const { register, login } = require('../controllers/auth.controller');
 
 const router = express.Router();
 
@@ -71,5 +71,53 @@ const router = express.Router();
  *                   email: Email is already registered.
  */
 router.post('/register', validate(validateRegister), register);
+
+/**
+ * @openapi
+ * /api/auth/login:
+ *   post:
+ *     summary: Log in and get a JWT
+ *     description: |
+ *       Checks the email and password. On success returns a JWT (payload `{ id, role }`,
+ *       lifetime from `JWT_EXPIRES_IN`) and the user. Send the token as
+ *       `Authorization: Bearer <token>` on protected endpoints.
+ *       A wrong email or wrong password both give the same 401 message.
+ *     tags: [Auth]
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, password]
+ *             properties:
+ *               email: { type: string, format: email, example: alice@example.com }
+ *               password: { type: string, format: password, example: change-me-123 }
+ *     responses:
+ *       200:
+ *         description: Logged in.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 token: { type: string, example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... }
+ *                 user: { $ref: '#/components/schemas/User' }
+ *       400:
+ *         description: Email or password missing.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ValidationError' }
+ *       401:
+ *         description: Wrong email or password.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ *             example:
+ *               error:
+ *                 message: Invalid email or password.
+ */
+router.post('/login', validate(validateLogin), login);
 
 module.exports = router;
