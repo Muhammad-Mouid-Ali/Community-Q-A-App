@@ -1,7 +1,8 @@
 const express = require('express');
 const validate = require('../middleware/validate');
 const { validateRegister, validateLogin } = require('../utils/authValidators');
-const { register, login } = require('../controllers/auth.controller');
+const { authenticate } = require('../middleware/auth');
+const { register, login, me } = require('../controllers/auth.controller');
 
 const router = express.Router();
 
@@ -119,5 +120,26 @@ router.post('/register', validate(validateRegister), register);
  *                 message: Invalid email or password.
  */
 router.post('/login', validate(validateLogin), login);
+
+/**
+ * @openapi
+ * /api/auth/me:
+ *   get:
+ *     summary: The logged-in user
+ *     description: Returns the user the Bearer token belongs to, read fresh from the database.
+ *     tags: [Auth]
+ *     responses:
+ *       200:
+ *         description: The current user.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 user: { $ref: '#/components/schemas/User' }
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ */
+router.get('/me', authenticate, me);
 
 module.exports = router;

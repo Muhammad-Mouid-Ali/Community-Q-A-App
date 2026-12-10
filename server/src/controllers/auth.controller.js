@@ -91,4 +91,10 @@ async function login(req, res) {
   res.json({ token, user: safeUser });
 }
 
-module.exports = { register, login };
+// GET /api/auth/me
+// authenticate has already loaded the logged-in user into req.user.
+function me(req, res) {
+  res.json({ user: req.user });
+}
+
+module.exports = { register, login, me };
