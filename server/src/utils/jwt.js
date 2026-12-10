@@ -14,7 +14,17 @@ const JWT_EXPIRES_IN = /^\d+$/.test(rawExpiresIn) ? Number(rawExpiresIn) : rawEx
 // Creates a signed token that carries only the user's id and role.
 // Anyone can read a JWT's payload, so nothing secret goes in it.
 function signToken(user) {
-  return jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  return jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: JWT_EXPIRES_IN,
+  });
 }
 
-module.exports = { signToken };
+// Checks the signature and expiry and returns the payload.
+// Throws TokenExpiredError or JsonWebTokenError if the token is no good.
+// Only HS256 is accepted, so a token can't pick a different algorithm for itself.
+function verifyToken(token) {
+  return jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+}
+
+module.exports = { signToken, verifyToken };

@@ -18,6 +18,28 @@ const spec = swaggerJsdoc({
       securitySchemes: {
         bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
       },
+      // Shared responses for protected routes: use `$ref: '#/components/responses/Unauthorized'`
+      // (and Forbidden for admin-only routes).
+      responses: {
+        Unauthorized: {
+          description: 'Missing, invalid or expired token.',
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/Error' },
+              example: { error: { message: 'Authentication required.' } },
+            },
+          },
+        },
+        Forbidden: {
+          description: 'Logged in, but the role is not allowed to do this.',
+          content: {
+            'application/json': {
+              schema: { $ref: '#/components/schemas/Error' },
+              example: { error: { message: 'You do not have permission to do this.' } },
+            },
+          },
+        },
+      },
       schemas: {
         Error: {
           type: 'object',
