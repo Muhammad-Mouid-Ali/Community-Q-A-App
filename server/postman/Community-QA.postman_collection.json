@@ -733,6 +733,61 @@
           ]
         },
         {
+          "name": "List posts by tag",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts?tag=React",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "posts"],
+              "query": [{ "key": "tag", "value": "React", "description": "Case doesn't matter." }]
+            },
+            "description": "Only posts tagged `react` (the seeded useEffect question)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('at least one post', () => pm.expect(body.data.length).to.be.above(0));",
+                  "pm.test('every post has the react tag', () => body.data.forEach((p) => pm.expect(p.tags).to.include('react')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List posts by unknown tag (empty)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts?tag=no-such-tag",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "posts"],
+              "query": [{ "key": "tag", "value": "no-such-tag" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('no posts, total 0', () => { const b = pm.response.json(); pm.expect(b.data).to.eql([]); pm.expect(b.total).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Get post",
           "request": {
             "auth": { "type": "noauth" },
@@ -886,6 +941,35 @@
             {
               "listen": "test",
               "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tags",
+      "item": [
+        {
+          "name": "List tags",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/tags", "host": ["{{baseUrl}}"], "path": ["api", "tags"] },
+            "description": "Public. Every tag with its post count, most-used first."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const tags = pm.response.json().tags;",
+                  "pm.test('each tag has name and postCount', () => tags.forEach((t) => pm.expect(t).to.include.keys('id', 'name', 'postCount')));",
+                  "pm.test('most-used first', () => { const c = tags.map((t) => t.postCount); pm.expect(c).to.eql([...c].sort((a, b) => b - a)); });"
+                ]
+              }
             }
           ]
         }

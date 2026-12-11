@@ -56,10 +56,20 @@ function tagLinks(names) {
   }));
 }
 
-// GET /api/posts?page=&limit=   (public)
+// GET /api/posts?page=&limit=&tag=   (public)
 async function listPosts(req, res) {
+  const where = {};
+
+  // ?tag=react keeps only posts linked to that tag. The name is cleaned the same
+  // way as when tags are saved, so ?tag=React or ?tag=%20react%20 work too.
+  // An unknown tag simply gives an empty list.
+  const tag = typeof req.query.tag === 'string' ? req.query.tag.trim().toLowerCase() : '';
+  if (tag) where.tags = { some: { tag: { name: tag } } };
+
+  // paginate passes `where` to both findMany and count, so total respects the filter.
   const result = await paginate(prisma.post, req.query, {
     ...postQuery,
+    where,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], // newest first; id breaks ties
   });
   const scores = await getScores(result.data.map((p) => p.id));
