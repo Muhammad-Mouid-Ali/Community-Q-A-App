@@ -71,7 +71,7 @@ npm run dev               # nodemon, restarts on file changes
 ```
 
 - Health check: <http://localhost:5000/health>
-- **API docs (Swagger UI): <http://localhost:5000/api-docs>** — click **Authorize** and paste a JWT to call protected endpoints
+- **API docs (Swagger UI): <http://localhost:5000/api-docs>** — log in with `POST /api/auth/login`, then click **Authorize** and paste the token to call protected endpoints (see [Logging in as the seeded superadmin](#logging-in-as-the-seeded-superadmin))
 - Raw OpenAPI JSON: <http://localhost:5000/api-docs.json>
 
 ### 6. Run the client
@@ -89,13 +89,62 @@ npm run dev               # Vite prints the local URL, usually http://localhost:
 1. In Postman, **Import** both files from [`server/postman/`](server/postman/):
    - `Community-QA.postman_collection.json`
    - `Community-QA.local.postman_environment.json`
-2. Select the **Community Q&A - Local** environment (top right).
-3. Variables:
-   - `baseUrl`: `http://localhost:5000`
-   - `token`: sent as `Authorization: Bearer {{token}}` on every request. The **Login** request saves it automatically once auth is built; you can also paste a JWT in by hand.
-   - `samplePassword`: set it to your `SEED_SAMPLE_PASSWORD` to log in as the sample users.
+2. Open **Environments > Community Q&A - Local**, fill in these values from `server/.env`, and save:
+   - `samplePassword`: your `SEED_SAMPLE_PASSWORD` (the **Login** request logs in as `alice`)
+   - `superadminEmail` and `superadminPassword`: your `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD`
+   - `baseUrl` is already `http://localhost:5000`.
+3. Select **Community Q&A - Local** in the environment dropdown (top right).
+4. With the server running, right-click the collection and choose **Run collection** (keep the top-to-bottom order).
+
+**Auth > Login** saves the returned JWT as `token`, which every request sends as `Authorization: Bearer {{token}}`. **Users > Login as superadmin** saves `superadminToken`, which the admin-only requests use. Every request has tests, including the failure cases: no token gives 401, a regular user on an admin route gives 403, a wrong password gives 401, plus 400 / 404 / 409 cases.
 
 You can also import `http://localhost:5000/api-docs.json` into Postman to get a request for every documented endpoint.
+
+## API
+
+All endpoints return JSON. Errors look like `{ "error": { "message": "...", "details": { "field": "..." } } }` (`details` only for per-field problems). The full, always-current reference is the Swagger UI at <http://localhost:5000/api-docs>.
+
+### Auth
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Body `{ username, email, password }`. Creates a **user** (any `role` in the body is ignored). `201` with the user; `400` invalid input; `409` username or email taken. |
+| `POST` | `/api/auth/login` | Public | Body `{ email, password }`. `200` with `{ token, user }`; `401` "Invalid email or password." (same message whether the email or the password is wrong). |
+| `GET` | `/api/auth/me` | Logged in | The user the token belongs to. |
+
+Rules: username 3-30 characters (letters, numbers, `_`), stored lowercase; email stored lowercase; password 8-72 characters with at least one letter and one number, hashed with bcrypt (12 rounds). The JWT carries `{ id, role }` and lasts `JWT_EXPIRES_IN`.
+
+### Users
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `GET` | `/api/users/me` | Logged in | Your own profile. |
+| `PATCH` | `/api/users/me` | Logged in | Change your `username` and/or `bio` (`null` or `""` clears the bio). `409` if the username is taken. |
+| `GET` | `/api/users` | Admin, superadmin | Paginated list: `?page=1&limit=10` (limit max 50), optional `?search=` (part of a username or email) and `?role=user\|admin\|superadmin`. Returns `{ data, page, limit, total, totalPages }`. |
+| `PATCH` | `/api/users/:id/promote` | Superadmin | User → admin, and sends them a `role_change` notification. |
+| `PATCH` | `/api/users/:id/demote` | Superadmin | Admin → user, and sends them a `role_change` notification. |
+
+Promote/demote: you can't change your own role (`403`) or the superadmin's (`403`); an unknown id is `404`; promoting an admin or demoting a user is `409`.
+
+### Sending the token
+
+Protected endpoints need the header `Authorization: Bearer <token>`. A missing, invalid or expired token gives `401`; a valid token with too low a role gives `403`. The role is read fresh from the database on every request, so a promotion or demotion applies immediately.
+
+### Logging in as the seeded superadmin
+
+The seed (`npx prisma db seed`) creates one superadmin from `SUPERADMIN_EMAIL`, `SUPERADMIN_USERNAME` and `SUPERADMIN_PASSWORD` in `server/.env`. To use it:
+
+- **Swagger UI:** open <http://localhost:5000/api-docs>, run `POST /api/auth/login` with `{ "email": "<SUPERADMIN_EMAIL>", "password": "<SUPERADMIN_PASSWORD>" }`, copy the `token` from the response, click **Authorize** and paste it. Every protected endpoint then works as the superadmin.
+- **Postman:** fill in `superadminEmail` / `superadminPassword` in the environment and send **Users > Login as superadmin**.
+- **curl:**
+
+  ```bash
+  curl -X POST http://localhost:5000/api/auth/login \
+    -H "Content-Type: application/json" \
+    -d '{"email":"<SUPERADMIN_EMAIL>","password":"<SUPERADMIN_PASSWORD>"}'
+  ```
+
+The sample users `alice`, `bob`, `carol` (users) and `dave` (admin) log in the same way with `<name>@example.com` and your `SEED_SAMPLE_PASSWORD`.
 
 ## Database Schema
 
