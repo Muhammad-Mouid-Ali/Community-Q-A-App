@@ -59,4 +59,4 @@ function validateLogin(body) {
   return { value: { email, password }, errors };
 }
 
-module.exports = { validateRegister, validateLogin };
+module.exports = { validateRegister, validateLogin, USERNAME_RE };
