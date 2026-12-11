@@ -1,0 +1,131 @@
+const prisma = require('../config/db');
+const HttpError = require('../utils/httpError');
+const parseId = require('../utils/parseId');
+const { paginate } = require('../utils/pagination');
+
+// What we load for every post. The author is public information, so only
+// non-private fields are selected (no email, no passwordHash).
+const postQuery = {
+  include: {
+    author: { select: { id: true, username: true, avatarUrl: true, role: true } },
+    tags: { select: { tag: { select: { name: true } } } },
+    _count: { select: { comments: true, votes: true } },
+  },
+};
+
+// Adds up the +1/-1 votes of each post in one query: { postId: score }.
+async function getScores(postIds) {
+  if (postIds.length === 0) return {};
+  const rows = await prisma.vote.groupBy({
+    by: ['postId'],
+    where: { postId: { in: postIds } },
+    _sum: { value: true },
+  });
+  return Object.fromEntries(rows.map((r) => [r.postId, r._sum.value ?? 0]));
+}
+
+// Turns a Prisma post row into the shape the API returns.
+// The database column is `content`; the API calls it `body`.
+function toApiPost(post, scores) {
+  return {
+    id: post.id,
+    title: post.title,
+    body: post.content,
+    coverImageUrl: post.coverImageUrl,
+    author: post.author,
+    tags: post.tags.map((t) => t.tag.name),
+    score: scores[post.id] ?? 0, // upvotes minus downvotes
+    voteCount: post._count.votes, // how many votes in total
+    commentCount: post._count.comments,
+    createdAt: post.createdAt,
+    updatedAt: post.updatedAt,
+  };
+}
+
+// Loads one post in API shape, or throws 404.
+async function loadPost(id) {
+  const post = await prisma.post.findUnique({ where: { id }, ...postQuery });
+  if (!post) throw new HttpError(404, 'Post not found.');
+  return toApiPost(post, await getScores([id]));
+}
+
+// Prisma nested write that links tag names to a post, creating any tag that doesn't exist yet.
+function tagLinks(names) {
+  return names.map((name) => ({
+    tag: { connectOrCreate: { where: { name }, create: { name } } },
+  }));
+}
+
+// GET /api/posts?page=&limit=   (public)
+async function listPosts(req, res) {
+  const result = await paginate(prisma.post, req.query, {
+    ...postQuery,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], // newest first; id breaks ties
+  });
+  const scores = await getScores(result.data.map((p) => p.id));
+  res.json({ ...result, data: result.data.map((p) => toApiPost(p, scores)) });
+}
+
+// GET /api/posts/:id   (public)
+async function getPost(req, res) {
+  const post = await loadPost(parseId(req.params.id, 'Post'));
+  res.json({ post });
+}
+
+// POST /api/posts   (logged in) - req.body is { title, body, tags } from validateCreatePost
+async function createPost(req, res) {
+  const { title, body, tags } = req.body;
+  const created = await prisma.post.create({
+    data: {
+      title,
+      content: body,
+      authorId: req.user.id, // always the logged-in user, never taken from the body
+      tags: { create: tagLinks(tags) },
+    },
+    select: { id: true },
+  });
+  res.status(201).json({ post: await loadPost(created.id) });
+}
+
+// Finds the post's author, or 404. Used by the permission checks below.
+async function findAuthorId(id) {
+  const post = await prisma.post.findUnique({ where: { id }, select: { authorId: true } });
+  if (!post) throw new HttpError(404, 'Post not found.');
+  return post.authorId;
+}
+
+// PATCH /api/posts/:id   (owner or superadmin) - req.body has any of { title, body, tags }
+async function updatePost(req, res) {
+  const id = parseId(req.params.id, 'Post');
+  const authorId = await findAuthorId(id);
+  if (authorId !== req.user.id && req.user.role !== 'SUPERADMIN') {
+    throw new HttpError(403, 'Only the author or the superadmin can edit this post.');
+  }
+
+  const { title, body, tags } = req.body;
+  const data = {};
+  if (title !== undefined) data.title = title;
+  if (body !== undefined) data.content = body;
+  // Replacing tags: remove every current link, then link the new list.
+  if (tags !== undefined) data.tags = { deleteMany: {}, create: tagLinks(tags) };
+
+  await prisma.post.update({ where: { id }, data });
+  res.json({ post: await loadPost(id) });
+}
+
+// DELETE /api/posts/:id   (owner, admin or superadmin)
+async function deletePost(req, res) {
+  const id = parseId(req.params.id, 'Post');
+  const authorId = await findAuthorId(id);
+  const isModerator = req.user.role === 'ADMIN' || req.user.role === 'SUPERADMIN';
+  if (authorId !== req.user.id && !isModerator) {
+    throw new HttpError(403, 'Only the author, an admin or the superadmin can delete this post.');
+  }
+
+  // The database cascades the delete to the post's comments, votes, post_tags and notifications.
+  // deleteMany doesn't throw if someone else deleted it a moment ago.
+  await prisma.post.deleteMany({ where: { id } });
+  res.status(204).end();
+}
+
+module.exports = { listPosts, getPost, createPost, updatePost, deletePost };

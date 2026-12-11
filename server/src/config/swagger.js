@@ -68,6 +68,30 @@ const spec = swaggerJsdoc({
             },
           },
         },
+        Post: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer', example: 12 },
+            title: { type: 'string', example: 'How do I paginate with Prisma?' },
+            body: { type: 'string', description: 'Markdown', example: 'I tried `skip` and `take`, but...' },
+            coverImageUrl: { type: 'string', nullable: true, example: null },
+            author: {
+              type: 'object',
+              properties: {
+                id: { type: 'integer', example: 3 },
+                username: { type: 'string', example: 'alice' },
+                avatarUrl: { type: 'string', nullable: true, example: null },
+                role: { type: 'string', enum: ['USER', 'ADMIN', 'SUPERADMIN'], example: 'USER' },
+              },
+            },
+            tags: { type: 'array', items: { type: 'string' }, example: ['prisma', 'postgresql'] },
+            score: { type: 'integer', description: 'Upvotes minus downvotes', example: 4 },
+            voteCount: { type: 'integer', description: 'Number of votes cast', example: 6 },
+            commentCount: { type: 'integer', example: 2 },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+        },
         User: {
           type: 'object',
           properties: {
