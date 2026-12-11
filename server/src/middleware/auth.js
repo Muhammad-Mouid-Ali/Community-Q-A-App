@@ -18,12 +18,14 @@ const requestUserFields = {
 // On success sets req.user to the user's current row and calls next();
 // otherwise answers 401.
 async function authenticate(req, res, next) {
+  // Read the header
   const header = req.get('Authorization') || '';
   const [scheme, token] = header.split(' ');
   if (scheme !== 'Bearer' || !token) {
     throw new HttpError(401, 'Authentication required.');
   }
 
+  // verify the token
   let payload;
   try {
     payload = verifyToken(token);
