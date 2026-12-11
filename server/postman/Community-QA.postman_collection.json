@@ -10,7 +10,9 @@
   },
   "variable": [
     { "key": "regUsername", "value": "", "description": "Set by the Register pre-request script." },
-    { "key": "regEmail", "value": "", "description": "Set by the Register pre-request script." }
+    { "key": "regEmail", "value": "", "description": "Set by the Register pre-request script." },
+    { "key": "superadminId", "value": "", "description": "Set by Users > Login as superadmin." },
+    { "key": "targetUserId", "value": "", "description": "Set by Users > List users (carol's id)." }
   ],
   "item": [
     {
@@ -302,6 +304,230 @@
                   "pm.test('invalid token message', () => pm.expect(pm.response.json().error.message).to.eql('Invalid token.'));"
                 ]
               }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "description": "Run **Auth > Login** first (alice, a regular user, saved as `token`) and **Login as superadmin** below (saved as `superadminToken`). For that, set `superadminEmail` and `superadminPassword` in the environment to the SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD values from server/.env.\n\nThen run the rest in order: **List users** saves carol's id as `targetUserId`, **Promote** makes carol an admin and **Demote** puts her back.",
+      "item": [
+        {
+          "name": "Login as superadmin (saves superadminToken)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{superadminEmail}}\",\n  \"password\": \"{{superadminPassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('is the superadmin', () => pm.expect(body.user.role).to.eql('SUPERADMIN'));",
+                  "if (body.token) {",
+                  "  pm.environment.set('superadminToken', body.token);",
+                  "  pm.collectionVariables.set('superadminId', body.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/me", "host": ["{{baseUrl}}"], "path": ["api", "users", "me"] },
+            "description": "Uses `token` (alice)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('no password hash', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update my profile",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"bio\": \"Frontend dev, React fan. Updated from Postman.\",\n  \"role\": \"SUPERADMIN\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/me", "host": ["{{baseUrl}}"], "path": ["api", "users", "me"] },
+            "description": "Changes alice's bio. The `role` in the body is ignored. You can also send `username`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const user = pm.response.json().user;",
+                  "pm.test('bio updated', () => pm.expect(user.bio).to.include('Updated from Postman'));",
+                  "pm.test('role not changed', () => pm.expect(user.role).to.eql('USER'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update my profile - invalid (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"a!\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/me", "host": ["{{baseUrl}}"], "path": ["api", "users", "me"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('username error', () => pm.expect(pm.response.json().error.details).to.have.property('username'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List users (saves targetUserId)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?page=1&limit=10&search=carol",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" },
+                { "key": "search", "value": "carol", "description": "Part of a username or email. Remove to list everyone." },
+                { "key": "role", "value": "user", "disabled": true, "description": "user, admin or superadmin" }
+              ]
+            },
+            "description": "Admin or superadmin only. Uses `superadminToken`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('pagination shape', () => pm.expect(body).to.have.all.keys('data', 'page', 'limit', 'total', 'totalPages'));",
+                  "const carol = body.data.find((u) => u.username === 'carol');",
+                  "if (carol) pm.collectionVariables.set('targetUserId', carol.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List users - as regular user (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] },
+            "description": "Uses `token` (alice, a regular user)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] }
+            }
+          ]
+        },
+        {
+          "name": "Promote user",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{targetUserId}}/promote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{targetUserId}}", "promote"] },
+            "description": "USER -> ADMIN, and creates a role_change notification for that user. Superadmin only."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('now ADMIN', () => pm.expect(pm.response.json().user.role).to.eql('ADMIN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demote user",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{targetUserId}}/demote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{targetUserId}}", "demote"] },
+            "description": "ADMIN -> USER, and creates a role_change notification. Superadmin only."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('back to USER', () => pm.expect(pm.response.json().user.role).to.eql('USER'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demote - own account (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{superadminId}}/demote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{superadminId}}", "demote"] },
+            "description": "The superadmin tries to change their own role."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] }
+            }
+          ]
+        },
+        {
+          "name": "Promote - as regular user (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{targetUserId}}/promote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{targetUserId}}", "promote"] },
+            "description": "Uses `token` (alice). Only the superadmin may change roles."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] }
             }
           ]
         }

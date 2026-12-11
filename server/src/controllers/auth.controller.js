@@ -3,20 +3,10 @@ const bcrypt = require('bcrypt');
 const prisma = require('../config/db');
 const HttpError = require('../utils/httpError');
 const { signToken } = require('../utils/jwt');
+const { publicUserFields } = require('../utils/userFields');
 
 const SALT_ROUNDS = 12; // same cost as the seed script
 
-// Fields we ever send back for a user. passwordHash is deliberately not here.
-const publicUserFields = {
-  id: true,
-  username: true,
-  email: true,
-  role: true,
-  bio: true,
-  avatarUrl: true,
-  createdAt: true,
-  updatedAt: true,
-};
 
 // POST /api/auth/register
 // req.body is already validated and normalised by validateRegister.
