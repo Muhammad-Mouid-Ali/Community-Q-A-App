@@ -2,6 +2,7 @@ const prisma = require('../config/db');
 const HttpError = require('../utils/httpError');
 const { publicUserFields } = require('../utils/userFields');
 const { paginate } = require('../utils/pagination');
+const parseId = require('../utils/parseId');
 
 // GET /api/users/me
 // authenticate has already loaded the logged-in user (without passwordHash) into req.user.
@@ -65,20 +66,11 @@ async function listUsers(req, res) {
   res.json(result);
 }
 
-// Turns the :id in the URL into a number, or answers 400.
-function parseUserId(raw) {
-  const id = /^\d+$/.test(raw) ? Number(raw) : NaN;
-  if (!Number.isSafeInteger(id) || id < 1) {
-    throw new HttpError(400, 'User id must be a positive whole number.');
-  }
-  return id;
-}
-
 // Builds the handler for PATCH /api/users/:id/promote and /demote (superadmin only).
 // promote: USER -> ADMIN. demote: ADMIN -> USER.
 function changeRole(fromRole, toRole) {
   return async function (req, res) {
-    const id = parseUserId(req.params.id);
+    const id = parseId(req.params.id, 'User');
 
     if (id === req.user.id) {
       throw new HttpError(403, 'You cannot change your own role.');

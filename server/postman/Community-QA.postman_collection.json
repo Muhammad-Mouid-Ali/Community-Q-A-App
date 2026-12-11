@@ -13,7 +13,9 @@
     { "key": "regUsername", "value": "", "description": "Set by the Register pre-request script." },
     { "key": "regEmail", "value": "", "description": "Set by the Register pre-request script." },
     { "key": "superadminId", "value": "", "description": "Set by Users > Login as superadmin." },
-    { "key": "targetUserId", "value": "", "description": "Set by Users > List users (carol's id)." }
+    { "key": "targetUserId", "value": "", "description": "Set by Users > List users (carol's id)." },
+    { "key": "postId", "value": "", "description": "Set by Posts > Create post (a post by alice)." },
+    { "key": "otherPostId", "value": "", "description": "Set by Posts > List posts (a seeded post by bob)." }
   ],
   "item": [
     {
@@ -616,6 +618,269 @@
             "header": [],
             "url": { "raw": "{{baseUrl}}/api/users/999999999/promote", "host": ["{{baseUrl}}"], "path": ["api", "users", "999999999", "promote"] },
             "description": "No user has this id."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Posts",
+      "description": "Run after **Auth > Login** (alice) and **Users > Login as superadmin**. Run in order: **Create post** saves `postId`, **List posts** saves `otherPostId` (a seeded post by bob), and **Delete post** removes alice's post at the end.",
+      "item": [
+        {
+          "name": "Create post (saves postId)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"How do I paginate with Prisma?\",\n  \"body\": \"I tried `skip` and `take`. Is there a **cleaner** way?\",\n  \"tags\": [\"Prisma\", \" postgresql \", \"prisma\"]\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts", "host": ["{{baseUrl}}"], "path": ["api", "posts"] },
+            "description": "Uses `token` (alice). Tags are trimmed, lowercased and de-duplicated."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const post = pm.response.json().post;",
+                  "pm.test('author is alice', () => pm.expect(post.author.username).to.eql('alice'));",
+                  "pm.test('author has no email', () => pm.expect(post.author).to.not.have.property('email'));",
+                  "pm.test('tags cleaned', () => pm.expect(post.tags.sort()).to.eql(['postgresql', 'prisma']));",
+                  "pm.test('counts start at 0', () => { pm.expect(post.score).to.eql(0); pm.expect(post.commentCount).to.eql(0); });",
+                  "if (post) pm.collectionVariables.set('postId', post.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create post - invalid (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Hi\",\n  \"body\": \"   \"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts", "host": ["{{baseUrl}}"], "path": ["api", "posts"] },
+            "description": "Title too short and a blank body."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('title and body errors', () => pm.expect(pm.response.json().error.details).to.have.all.keys('title', 'body'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create post - no token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Should not be created\",\n  \"body\": \"No token.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts", "host": ["{{baseUrl}}"], "path": ["api", "posts"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 401', () => pm.response.to.have.status(401));"] }
+            }
+          ]
+        },
+        {
+          "name": "List posts (saves otherPostId)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "posts"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            },
+            "description": "Public: no token needed. Newest first."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('pagination shape', () => pm.expect(body).to.have.all.keys('data', 'page', 'limit', 'total', 'totalPages'));",
+                  "pm.test('each post has author, tags and counts', () => body.data.forEach((p) => pm.expect(p).to.include.keys('author', 'tags', 'score', 'voteCount', 'commentCount')));",
+                  "pm.test('newest first', () => { const d = body.data.map((p) => p.createdAt); pm.expect(d).to.eql([...d].sort().reverse()); });",
+                  "const bobs = body.data.find((p) => p.author.username === 'bob');",
+                  "if (bobs) pm.collectionVariables.set('otherPostId', bobs.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get post",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{postId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{postId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('right post', () => pm.expect(pm.response.json().post.id).to.eql(Number(pm.collectionVariables.get('postId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get post - unknown id (404)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/999999999", "host": ["{{baseUrl}}"], "path": ["api", "posts", "999999999"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] }
+            }
+          ]
+        },
+        {
+          "name": "Edit post (owner)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"How do I paginate with Prisma? (edited)\",\n  \"tags\": [\"prisma\"]\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{postId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{postId}}"] },
+            "description": "alice edits her own post. Sending tags replaces the list."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const post = pm.response.json().post;",
+                  "pm.test('title changed', () => pm.expect(post.title).to.include('(edited)'));",
+                  "pm.test('tags replaced', () => pm.expect(post.tags).to.eql(['prisma']));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit post - not owner (403)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"alice should not be able to do this\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{otherPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{otherPostId}}"] },
+            "description": "alice tries to edit bob's post."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] }
+            }
+          ]
+        },
+        {
+          "name": "Edit post - as superadmin",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"Edited by the superadmin, who can edit any post.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{postId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{postId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('author unchanged', () => pm.expect(pm.response.json().post.author.username).to.eql('alice'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit post - invalid (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"tags\": [\"has space\"]\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{postId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{postId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 400', () => pm.response.to.have.status(400));"] }
+            }
+          ]
+        },
+        {
+          "name": "Delete post - not owner (403)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{otherPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{otherPostId}}"] },
+            "description": "alice (a regular user) tries to delete bob's post."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] }
+            }
+          ]
+        },
+        {
+          "name": "Delete post (owner)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{postId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{postId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] }
+            }
+          ]
+        },
+        {
+          "name": "Get deleted post (404)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{postId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{postId}}"] }
           },
           "event": [
             {

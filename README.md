@@ -126,6 +126,22 @@ Rules: username 3-30 characters (letters, numbers, `_`), stored lowercase; email
 
 Promote/demote: you can't change your own role (`403`) or the superadmin's (`403`); an unknown id is `404`; promoting an admin or demoting a user is `409`.
 
+### Posts
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `GET` | `/api/posts` | Public | Paginated list (`?page`, `?limit`), newest first. |
+| `GET` | `/api/posts/:id` | Public | One post. `404` if it doesn't exist. |
+| `POST` | `/api/posts` | Logged in | Body `{ title, body, tags? }`. The author is the logged-in user. `201` with the post. |
+| `PATCH` | `/api/posts/:id` | Author, superadmin | Change any of `title`, `body`, `tags` (sending `tags` replaces the list). |
+| `DELETE` | `/api/posts/:id` | Author, admin, superadmin | `204`. The post's comments, votes, tag links and notifications are deleted with it (database cascade). |
+
+Every post comes back as `{ id, title, body, coverImageUrl, author: { id, username, avatarUrl, role }, tags: [...], score, voteCount, commentCount, createdAt, updatedAt }`. `score` is upvotes minus downvotes; `voteCount` is how many votes were cast. `body` is Markdown.
+
+Rules: title 5-200 characters, body required (Markdown, up to 50,000 characters), at most 5 tags. Tag names are trimmed, lowercased and de-duplicated, may use letters, numbers and `+ # . -` (e.g. `node.js`, `c#`), and are created automatically the first time they're used. Bad input gives `400`; someone else's post gives `403`.
+
+> **Note on permissions:** the **superadmin can edit any post**. This follows the project's role table; section 3 of the spec describes editing as owner-only, and the role table was chosen where the two differ. Admins can delete any post but can't edit other people's.
+
 ### Sending the token
 
 Protected endpoints need the header `Authorization: Bearer <token>`. A missing, invalid or expired token gives `401`; a valid token with too low a role gives `403`. The role is read fresh from the database on every request, so a promotion or demotion applies immediately.
