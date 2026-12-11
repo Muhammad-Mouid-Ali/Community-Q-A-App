@@ -130,7 +130,7 @@ Promote/demote: you can't change your own role (`403`) or the superadmin's (`403
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
-| `GET` | `/api/posts` | Public | Paginated list (`?page`, `?limit`), newest first. |
+| `GET` | `/api/posts` | Public | Paginated list (`?page`, `?limit`), newest first. `?tag=react` keeps only posts with that tag (case-insensitive); `total` counts only the matching posts. |
 | `GET` | `/api/posts/:id` | Public | One post. `404` if it doesn't exist. |
 | `POST` | `/api/posts` | Logged in | Body `{ title, body, tags? }`. The author is the logged-in user. `201` with the post. |
 | `PATCH` | `/api/posts/:id` | Author, superadmin | Change any of `title`, `body`, `tags` (sending `tags` replaces the list). |
@@ -141,6 +141,14 @@ Every post comes back as `{ id, title, body, coverImageUrl, author: { id, userna
 Rules: title 5-200 characters, body required (Markdown, up to 50,000 characters), at most 5 tags. Tag names are trimmed, lowercased and de-duplicated, may use letters, numbers and `+ # . -` (e.g. `node.js`, `c#`), and are created automatically the first time they're used. Bad input gives `400`; someone else's post gives `403`.
 
 > **Note on permissions:** the **superadmin can edit any post**. This follows the project's role table; section 3 of the spec describes editing as owner-only, and the role table was chosen where the two differ. Admins can delete any post but can't edit other people's.
+
+### Tags
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `GET` | `/api/tags` | Public | Every tag with how many posts use it, most-used first: `{ tags: [{ id, name, postCount }] }`. Feeds the frontend's tag filter. |
+
+Tags are created and linked through the posts endpoints (see above); there's no separate "create tag" call.
 
 ### Sending the token
 
