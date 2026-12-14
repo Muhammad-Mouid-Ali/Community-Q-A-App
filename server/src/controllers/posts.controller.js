@@ -56,9 +56,25 @@ function tagLinks(names) {
   }));
 }
 
-// GET /api/posts?page=&limit=&tag=   (public)
+// GET /api/posts?page=&limit=&tag=&search=   (public)
 async function listPosts(req, res) {
   const where = {};
+
+  // ?search=prisma matches the words anywhere in the title or the body, ignoring case.
+  // Prisma turns `contains` + `mode: 'insensitive'` into ILIKE '%prisma%', which the
+  // trigram indexes on posts.title and posts.content keep fast. The term is cut to
+  // 100 characters so a huge query string can't make the search slow.
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+  if (search) {
+    // In ILIKE, % means "any text" and _ means "any one character". Prisma passes them
+    // through, so ?search=% would match every post. A backslash in front makes Postgres
+    // treat them (and a backslash itself) as plain characters.
+    const term = search.replace(/[\\%_]/g, '\\$&');
+    where.OR = [
+      { title: { contains: term, mode: 'insensitive' } },
+      { content: { contains: term, mode: 'insensitive' } },
+    ];
+  }
 
   // ?tag=react keeps only posts linked to that tag. The name is cleaned the same
   // way as when tags are saved, so ?tag=React or ?tag=%20react%20 work too.

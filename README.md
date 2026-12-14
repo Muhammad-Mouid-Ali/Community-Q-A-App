@@ -130,7 +130,7 @@ Promote/demote: you can't change your own role (`403`) or the superadmin's (`403
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
-| `GET` | `/api/posts` | Public | Paginated list (`?page`, `?limit`), newest first. `?tag=react` keeps only posts with that tag (case-insensitive); `total` counts only the matching posts. |
+| `GET` | `/api/posts` | Public | Paginated list (`?page`, `?limit`), newest first. `?tag=react` keeps only posts with that tag (case-insensitive). `?search=prisma` keeps only posts whose title or body contains the text, ignoring case (SQL `ILIKE`, sped up by trigram indexes). Filters combine with each other and with paging, and `total` counts only the matching posts. |
 | `GET` | `/api/posts/:id` | Public | One post. `404` if it doesn't exist. |
 | `POST` | `/api/posts` | Logged in | Body `{ title, body, tags? }`. The author is the logged-in user. `201` with the post. |
 | `PATCH` | `/api/posts/:id` | Author, superadmin | Change any of `title`, `body`, `tags` (sending `tags` replaces the list). |
