@@ -3,6 +3,7 @@ const HttpError = require('../utils/httpError');
 const { publicUserFields } = require('../utils/userFields');
 const { paginate } = require('../utils/pagination');
 const parseId = require('../utils/parseId');
+const { removeUpload } = require('../middleware/upload');
 
 // GET /api/users/me
 // authenticate has already loaded the logged-in user (without passwordHash) into req.user.
@@ -108,7 +109,26 @@ function changeRole(fromRole, toRole) {
   };
 }
 
+// POST /api/users/me/avatar   (logged in; multipart field "image")
+// uploadImage('avatars') has already checked and saved the file; req.file.url is its public URL.
+async function uploadAvatar(req, res) {
+  const oldUrl = req.user.avatarUrl;
+  let user;
+  try {
+    user = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { avatarUrl: req.file.url },
+      select: publicUserFields,
+    });
+  } catch (err) {
+    await removeUpload(req.file.url); // don't leave an orphan file if saving the URL failed
+    throw err;
+  }
+  await removeUpload(oldUrl); // replacing an avatar deletes the old file
+  res.json({ user });
+}
+
 const promoteUser = changeRole('USER', 'ADMIN');
 const demoteUser = changeRole('ADMIN', 'USER');
 
-module.exports = { getMe, updateMe, listUsers, promoteUser, demoteUser };
+module.exports = { getMe, updateMe, listUsers, promoteUser, demoteUser, uploadAvatar };

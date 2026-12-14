@@ -15,7 +15,8 @@
     { "key": "superadminId", "value": "", "description": "Set by Users > Login as superadmin." },
     { "key": "targetUserId", "value": "", "description": "Set by Users > List users (carol's id)." },
     { "key": "postId", "value": "", "description": "Set by Posts > Create post (a post by alice)." },
-    { "key": "otherPostId", "value": "", "description": "Set by Posts > List posts (a seeded post by bob)." }
+    { "key": "otherPostId", "value": "", "description": "Set by Posts > List posts (a seeded post by bob)." },
+    { "key": "avatarUrl", "value": "", "description": "Set by Users > Upload avatar." }
   ],
   "item": [
     {
@@ -437,6 +438,149 @@
             {
               "listen": "test",
               "script": { "type": "text/javascript", "exec": ["pm.test('status 409', () => pm.response.to.have.status(409));"] }
+            }
+          ]
+        },
+        {
+          "name": "Upload avatar",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "image", "type": "file", "src": "fixtures/avatar.png" }] },
+            "url": { "raw": "{{baseUrl}}/api/users/me/avatar", "host": ["{{baseUrl}}"], "path": ["api", "users", "me", "avatar"] },
+            "description": "Uses `token` (alice). Multipart field `image`: JPEG, PNG or WebP up to 2 MB. Files are in server/postman/fixtures (set that folder's parent, server/postman, as Postman's working directory)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const user = pm.response.json().user;",
+                  "pm.test('avatarUrl points at /uploads/avatars/', () => pm.expect(user.avatarUrl).to.match(/^\\/uploads\\/avatars\\/.+\\.png$/));",
+                  "pm.collectionVariables.set('avatarUrl', user.avatarUrl);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get uploaded avatar file",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}{{avatarUrl}}", "host": ["{{baseUrl}}{{avatarUrl}}"] },
+            "description": "The saved file is served as a static image."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('served as a PNG', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload avatar - wrong type (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "image", "type": "file", "src": "fixtures/not-an-image.txt" }] },
+            "url": { "raw": "{{baseUrl}}/api/users/me/avatar", "host": ["{{baseUrl}}"], "path": ["api", "users", "me", "avatar"] },
+            "description": "A .txt file is rejected."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('says which types are allowed', () => pm.expect(pm.response.json().error.message).to.include('JPEG, PNG or WebP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload avatar - fake image (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "image", "type": "file", "src": "fixtures/fake-image.png" }] },
+            "url": { "raw": "{{baseUrl}}/api/users/me/avatar", "host": ["{{baseUrl}}"], "path": ["api", "users", "me", "avatar"] },
+            "description": "A text file renamed to .png. The server checks the file's first bytes, not just its name."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 400', () => pm.response.to.have.status(400));"] }
+            }
+          ]
+        },
+        {
+          "name": "Upload avatar - too large (413)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "image", "type": "file", "src": "fixtures/too-large.jpg" }] },
+            "url": { "raw": "{{baseUrl}}/api/users/me/avatar", "host": ["{{baseUrl}}"], "path": ["api", "users", "me", "avatar"] },
+            "description": "A 2.5 MB file: over the 2 MB limit."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 413', () => pm.response.to.have.status(413));",
+                  "pm.test('says the limit', () => pm.expect(pm.response.json().error.message).to.include('2 MB'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload avatar - no file (400)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "note", "value": "no image here", "type": "text" }] },
+            "url": { "raw": "{{baseUrl}}/api/users/me/avatar", "host": ["{{baseUrl}}"], "path": ["api", "users", "me", "avatar"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('says no image was sent', () => pm.expect(pm.response.json().error.message).to.include('No image'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload avatar - no token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "image", "type": "file", "src": "fixtures/avatar.png" }] },
+            "url": { "raw": "{{baseUrl}}/api/users/me/avatar", "host": ["{{baseUrl}}"], "path": ["api", "users", "me", "avatar"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 401', () => pm.response.to.have.status(401));"] }
             }
           ]
         },
@@ -1005,6 +1149,59 @@
           ]
         },
         {
+          "name": "Upload post cover (owner)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "image", "type": "file", "src": "fixtures/cover.png" }] },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{postId}}/cover", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{postId}}", "cover"] },
+            "description": "alice sets a cover on her own post. Multipart field `image`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('coverImageUrl set', () => pm.expect(pm.response.json().post.coverImageUrl).to.match(/^\\/uploads\\/covers\\/.+\\.png$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload post cover - not owner (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "image", "type": "file", "src": "fixtures/cover.png" }] },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{otherPostId}}/cover", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{otherPostId}}", "cover"] },
+            "description": "alice tries to set the cover of bob's post."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] }
+            }
+          ]
+        },
+        {
+          "name": "Upload post cover - too large (413)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "image", "type": "file", "src": "fixtures/too-large.jpg" }] },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{postId}}/cover", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{postId}}", "cover"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 413', () => pm.response.to.have.status(413));"] }
+            }
+          ]
+        },
+        {
           "name": "Delete post (owner)",
           "request": {
             "method": "DELETE",
@@ -1057,6 +1254,50 @@
                   "const tags = pm.response.json().tags;",
                   "pm.test('each tag has name and postCount', () => tags.forEach((t) => pm.expect(t).to.include.keys('id', 'name', 'postCount')));",
                   "pm.test('most-used first', () => { const c = tags.map((t) => t.postCount); pm.expect(c).to.eql([...c].sort((a, b) => b - a)); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Rate limit (run last)",
+      "description": "Creating posts is limited to 10 per minute per user. Run this folder last: afterwards alice can't create posts for up to a minute.",
+      "item": [
+        {
+          "name": "Create post - rate limited (429)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"x\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts", "host": ["{{baseUrl}}"], "path": ["api", "posts"] },
+            "description": "The pre-request script first sends 10 create requests as alice, using up her allowance. They have an invalid body, so they count towards the limit but create no posts. This request is then over the limit."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const send = () => new Promise((resolve) => pm.sendRequest({",
+                  "  url: pm.environment.get('baseUrl') + '/api/posts',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pm.environment.get('token') },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ title: 'x' }) }",
+                  "}, () => resolve()));",
+                  "(async () => { for (let i = 0; i < 10; i++) await send(); })();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 429', () => pm.response.to.have.status(429));",
+                  "pm.test('clear message', () => pm.expect(pm.response.json().error.message).to.include('at most 10 posts per minute'));",
+                  "pm.test('RateLimit header present', () => pm.expect(pm.response.headers.has('RateLimit')).to.be.true);"
                 ]
               }
             }

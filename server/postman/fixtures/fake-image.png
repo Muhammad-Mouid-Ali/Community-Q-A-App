@@ -1,0 +1,1 @@
+This is text pretending to be a PNG. The server reads the first bytes and should reject it with 400.

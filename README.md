@@ -94,7 +94,8 @@ npm run dev               # Vite prints the local URL, usually http://localhost:
    - `superadminEmail` and `superadminPassword`: your `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD`
    - `baseUrl` is already `http://localhost:5000`.
 3. Select **Community Q&A - Local** in the environment dropdown (top right).
-4. With the server running, right-click the collection and choose **Run collection** (keep the top-to-bottom order).
+4. For the upload requests, set Postman's working directory to the repo's `server/postman` folder (**Settings > General > Working directory**). The test images are in `server/postman/fixtures/`.
+5. With the server running, right-click the collection and choose **Run collection** (keep the top-to-bottom order). The **Rate limit** folder is last on purpose: afterwards alice can't create posts for a minute.
 
 **Auth > Login** saves the returned JWT as `token`, which every request sends as `Authorization: Bearer {{token}}`. **Users > Login as superadmin** saves `superadminToken`, which the admin-only requests use. Every request has tests, including the failure cases: no token gives 401, a regular user on an admin route gives 403, a wrong password gives 401, plus 400 / 404 / 409 cases.
 
@@ -141,6 +142,21 @@ Every post comes back as `{ id, title, body, coverImageUrl, author: { id, userna
 Rules: title 5-200 characters, body required (Markdown, up to 50,000 characters), at most 5 tags. Tag names are trimmed, lowercased and de-duplicated, may use letters, numbers and `+ # . -` (e.g. `node.js`, `c#`), and are created automatically the first time they're used. Bad input gives `400`; someone else's post gives `403`.
 
 > **Note on permissions:** the **superadmin can edit any post**. This follows the project's role table; section 3 of the spec describes editing as owner-only, and the role table was chosen where the two differ. Admins can delete any post but can't edit other people's.
+
+**Rate limit:** creating posts is limited to **10 per minute per user** (counted by user id, or by IP address if there's no user). Request number 11 gets `429` with a message saying when to try again, and every response has `RateLimit` / `RateLimit-Policy` headers showing what's left. Counts are kept in memory, so they reset when the server restarts.
+
+### Uploads
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `POST` | `/api/users/me/avatar` | Logged in | Your profile picture. Saves `avatarUrl` on your user and returns `{ user }`. |
+| `POST` | `/api/posts/:id/cover` | Post author | The post's cover image. Saves `coverImageUrl` and returns `{ post }`. |
+
+- Send `multipart/form-data` with the image in the field **`image`**.
+- **JPEG, PNG or WebP**, up to **2 MB**. The server checks the file's first bytes too, so a renamed text file is rejected.
+- Errors: wrong type `400`, too large `413`, no file `400`, someone else's post `403`, no token `401`.
+- Files are saved in `server/uploads/avatars/` and `server/uploads/covers/` (gitignored) with random names, and served at `http://localhost:5000/uploads/...`. The stored URL is relative, e.g. `/uploads/avatars/1734512345-ab12cd34ef56ab78.png`, so the client puts the API address in front.
+- Uploading a new image deletes the old file, and deleting a post deletes its cover file.
 
 ### Tags
 

@@ -2,7 +2,8 @@ const express = require('express');
 const validate = require('../middleware/validate');
 const { authenticate, isAdmin, isSuperadmin } = require('../middleware/auth');
 const { validateProfileUpdate } = require('../utils/userValidators');
-const { getMe, updateMe, listUsers, promoteUser, demoteUser } = require('../controllers/users.controller');
+const { uploadImage } = require('../middleware/upload');
+const { getMe, updateMe, listUsers, promoteUser, demoteUser, uploadAvatar } = require('../controllers/users.controller');
 
 const router = express.Router();
 
@@ -63,6 +64,40 @@ router.use(authenticate);
  */
 router.get('/me', getMe);
 router.patch('/me', validate(validateProfileUpdate), updateMe);
+
+/**
+ * @openapi
+ * /api/users/me/avatar:
+ *   post:
+ *     summary: Upload or replace your profile picture
+ *     description: |
+ *       Send `multipart/form-data` with the image in the field **image**. JPEG, PNG or WebP, up to 2 MB.
+ *       Your old picture file is deleted. The image is then served at your `avatarUrl`
+ *       (e.g. `/uploads/avatars/1734512345-ab12cd34ef56ab78.jpg`).
+ *     tags: [Uploads]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [image]
+ *             properties:
+ *               image: { type: string, format: binary, description: "JPEG, PNG or WebP, max 2 MB" }
+ *     responses:
+ *       200:
+ *         description: You, with the new avatarUrl.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 user: { $ref: '#/components/schemas/User' }
+ *       400: { description: "No file, a file in the wrong field, or not a JPEG/PNG/WebP image.", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       413: { description: The image is larger than 2 MB., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+ */
+router.post('/me/avatar', uploadImage('avatars'), uploadAvatar);
 
 /**
  * @openapi
