@@ -16,7 +16,11 @@
     { "key": "targetUserId", "value": "", "description": "Set by Users > List users (carol's id)." },
     { "key": "postId", "value": "", "description": "Set by Posts > Create post (a post by alice)." },
     { "key": "otherPostId", "value": "", "description": "Set by Posts > List posts (a seeded post by bob)." },
-    { "key": "avatarUrl", "value": "", "description": "Set by Users > Upload avatar." }
+    { "key": "avatarUrl", "value": "", "description": "Set by Users > Upload avatar." },
+    { "key": "commentPostId", "value": "", "description": "Set by Comments > Create a post for comments (alice's)." },
+    { "key": "commentId", "value": "", "description": "Set by Comments > Add comment (alice's comment on bob's post)." },
+    { "key": "replyId", "value": "", "description": "Set by Comments > Reply to comment." },
+    { "key": "otherCommentId", "value": "", "description": "Set by Comments > Add comment as superadmin." }
   ],
   "item": [
     {
@@ -1233,6 +1237,342 @@
       ]
     },
     {
+      "name": "Comments",
+      "description": "Run after **Auth > Login** (alice), **Users > Login as superadmin** and **Posts > List posts** (which saves `otherPostId`, a post by bob). Run in order: alice comments on bob's post and replies to herself, the superadmin adds a comment that alice can't delete, and the last request deletes the extra post this folder creates.",
+      "item": [
+        {
+          "name": "Create a post for comments (saves commentPostId)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"A second post by alice\",\n  \"body\": \"Used by the comment tests.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts", "host": ["{{baseUrl}}"], "path": ["api", "posts"] },
+            "description": "Needed for the 'parent on another post' case. Deleted at the end of this folder."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('commentPostId', pm.response.json().post.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add comment (saves commentId)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"Use `skip` and `take` together with an `orderBy`.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{otherPostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{otherPostId}}", "comments"] },
+            "description": "alice comments on bob's post. No parentId, so it is a top-level comment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json().comment;",
+                  "pm.test('top-level comment by alice', () => { pm.expect(c.parentId).to.eql(null); pm.expect(c.author.username).to.eql('alice'); });",
+                  "pm.test('on the right post', () => pm.expect(c.postId).to.eql(Number(pm.collectionVariables.get('otherPostId'))));",
+                  "pm.test('author has no email', () => pm.expect(c.author).to.not.have.property('email'));",
+                  "pm.test('counts start at 0', () => { pm.expect(c.score).to.eql(0); pm.expect(c.replyCount).to.eql(0); });",
+                  "if (c) pm.collectionVariables.set('commentId', c.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reply to comment (saves replyId)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"And add the id to `orderBy` so ties are stable.\",\n  \"parentId\": {{commentId}}\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{otherPostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{otherPostId}}", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json().comment;",
+                  "pm.test('parentId is the comment', () => pm.expect(c.parentId).to.eql(Number(pm.collectionVariables.get('commentId'))));",
+                  "if (c) pm.collectionVariables.set('replyId', c.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add comment - blank body (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"   \"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{otherPostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{otherPostId}}", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('body error', () => pm.expect(pm.response.json().error.details).to.have.property('body'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add comment - parent on another post (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"Replying across posts is not allowed.\",\n  \"parentId\": {{commentId}}\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{commentPostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{commentPostId}}", "comments"] },
+            "description": "commentId is on bob's post, but this request is on alice's other post."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('parentId error', () => pm.expect(pm.response.json().error.details).to.have.property('parentId'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add comment - unknown post (404)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"Nobody will read this.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/999999999/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "999999999", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] }
+            }
+          ]
+        },
+        {
+          "name": "Add comment - no token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"No token.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{otherPostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{otherPostId}}", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 401', () => pm.response.to.have.status(401));"] }
+            }
+          ]
+        },
+        {
+          "name": "List comments",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts/{{otherPostId}}/comments?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "posts", "{{otherPostId}}", "comments"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            },
+            "description": "Public. Top-level comments only, oldest first; replies are counted in replyCount."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const res = pm.response.json();",
+                  "pm.test('paginated', () => pm.expect(res).to.have.all.keys('data', 'page', 'limit', 'total', 'totalPages'));",
+                  "pm.test('only top-level comments', () => res.data.forEach((c) => pm.expect(c.parentId).to.eql(null)));",
+                  "const mine = res.data.find((c) => c.id === Number(pm.collectionVariables.get('commentId')));",
+                  "pm.test('alice\\'s comment has 1 reply', () => pm.expect(mine && mine.replyCount).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List replies",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{commentId}}/replies", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{commentId}}", "replies"] },
+            "description": "Public and paginated (?page=&limit=)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('contains the reply', () => pm.expect(pm.response.json().data.map((c) => c.id)).to.include(Number(pm.collectionVariables.get('replyId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List comments - unknown post (404)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/999999999/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "999999999", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] }
+            }
+          ]
+        },
+        {
+          "name": "Add comment as superadmin (saves otherCommentId)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"A comment alice is not allowed to delete.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{otherPostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{otherPostId}}", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('otherCommentId', pm.response.json().comment.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete comment - not owner (403)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{otherCommentId}}", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{otherCommentId}}"] },
+            "description": "alice (a regular user) tries to delete the superadmin's comment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] }
+            }
+          ]
+        },
+        {
+          "name": "Delete comment - no token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{otherCommentId}}", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{otherCommentId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 401', () => pm.response.to.have.status(401));"] }
+            }
+          ]
+        },
+        {
+          "name": "Delete comment - as moderator",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{commentId}}", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{commentId}}"] },
+            "description": "The superadmin deletes alice's comment. Admins can do this too. Its reply is deleted with it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] }
+            }
+          ]
+        },
+        {
+          "name": "Reply was deleted with its parent (404)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{replyId}}/replies", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{replyId}}", "replies"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] }
+            }
+          ]
+        },
+        {
+          "name": "Delete comment (owner)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{otherCommentId}}", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{otherCommentId}}"] },
+            "description": "The superadmin deletes their own comment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] }
+            }
+          ]
+        },
+        {
+          "name": "Delete the post for comments (cleanup)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{commentPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{commentPostId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Tags",
       "item": [
         {
@@ -1263,7 +1603,7 @@
     },
     {
       "name": "Rate limit (run last)",
-      "description": "Creating posts is limited to 10 per minute per user. Run this folder last: afterwards alice can't create posts for up to a minute.",
+      "description": "Creating posts and creating comments are each limited to 10 per minute per user. Run this folder last: afterwards alice can't create posts or comments for up to a minute.",
       "item": [
         {
           "name": "Create post - rate limited (429)",
@@ -1298,6 +1638,43 @@
                   "pm.test('status 429', () => pm.response.to.have.status(429));",
                   "pm.test('clear message', () => pm.expect(pm.response.json().error.message).to.include('at most 10 posts per minute'));",
                   "pm.test('RateLimit header present', () => pm.expect(pm.response.headers.has('RateLimit')).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add comment - rate limited (429)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{otherPostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{otherPostId}}", "comments"] },
+            "description": "Same idea for comments: the pre-request script sends 10 comment requests with a blank body as alice, then this one is over the limit. The comments limit is counted separately from the posts limit."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const send = () => new Promise((resolve) => pm.sendRequest({",
+                  "  url: pm.environment.get('baseUrl') + '/api/posts/' + pm.collectionVariables.get('otherPostId') + '/comments',",
+                  "  method: 'POST',",
+                  "  header: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + pm.environment.get('token') },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ body: '' }) }",
+                  "}, () => resolve()));",
+                  "(async () => { for (let i = 0; i < 10; i++) await send(); })();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 429', () => pm.response.to.have.status(429));",
+                  "pm.test('clear message', () => pm.expect(pm.response.json().error.message).to.include('at most 10 comments per minute'));"
                 ]
               }
             }

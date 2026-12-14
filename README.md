@@ -95,7 +95,7 @@ npm run dev               # Vite prints the local URL, usually http://localhost:
    - `baseUrl` is already `http://localhost:5000`.
 3. Select **Community Q&A - Local** in the environment dropdown (top right).
 4. For the upload requests, set Postman's working directory to the repo's `server/postman` folder (**Settings > General > Working directory**). The test images are in `server/postman/fixtures/`.
-5. With the server running, right-click the collection and choose **Run collection** (keep the top-to-bottom order). The **Rate limit** folder is last on purpose: afterwards alice can't create posts for a minute.
+5. With the server running, right-click the collection and choose **Run collection** (keep the top-to-bottom order). The **Rate limit** folder is last on purpose: afterwards alice can't create posts or comments for a minute.
 
 **Auth > Login** saves the returned JWT as `token`, which every request sends as `Authorization: Bearer {{token}}`. **Users > Login as superadmin** saves `superadminToken`, which the admin-only requests use. Every request has tests, including the failure cases: no token gives 401, a regular user on an admin route gives 403, a wrong password gives 401, plus 400 / 404 / 409 cases.
 
@@ -165,6 +165,21 @@ Rules: title 5-200 characters, body required (Markdown, up to 50,000 characters)
 | `GET` | `/api/tags` | Public | Every tag with how many posts use it, most-used first: `{ tags: [{ id, name, postCount }] }`. Feeds the frontend's tag filter. |
 
 Tags are created and linked through the posts endpoints (see above); there's no separate "create tag" call.
+
+### Comments
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `GET` | `/api/posts/:id/comments` | Public | Paginated (`?page`, `?limit`) **top-level** comments on a post, oldest first. Each has a `replyCount`. `404` if the post doesn't exist. |
+| `POST` | `/api/posts/:id/comments` | Logged in | Body `{ body, parentId? }`. Leave out `parentId` for a top-level comment; set it to reply to a comment. `201` with `{ comment }`. |
+| `GET` | `/api/comments/:id/replies` | Public | Paginated direct replies to a comment, oldest first. `404` if the comment doesn't exist. |
+| `DELETE` | `/api/comments/:id` | Author, admin, superadmin | `204`. All its replies (and their replies) and votes are deleted with it (database cascade). |
+
+Every comment comes back as `{ id, postId, parentId, body, author: { id, username, avatarUrl, role }, score, replyCount, createdAt, updatedAt }`. `parentId` is `null` for a top-level comment, and `body` is Markdown.
+
+Rules: body required, up to 10,000 characters (`400` if blank or too long). A reply's parent must be a comment **on the same post** (`400` otherwise; the database enforces this too with a composite foreign key). Replies can be nested to any depth. Unknown post `404`; someone else's comment `403`; no token `401`.
+
+**Rate limit:** adding comments is limited to **10 per minute per user**, counted separately from the posts limit, with the same `429` message and headers.
 
 ### Sending the token
 
