@@ -9,6 +9,30 @@
     "type": "bearer",
     "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
   },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs after every request. Upload requests send files from fixtures/. If Postman",
+          "// can't find them it silently sends no file and the server answers 'No image was sent'.",
+          "// Wrapped in try/catch: this helper must never stop a run, whatever Postman version runs it.",
+          "try {",
+          "  const req = pm.request.body && pm.request.body.toJSON ? pm.request.body.toJSON() : {};",
+          "  const isUpload = req.mode === 'formdata' && Array.isArray(req.formdata) && req.formdata.some((f) => f.type === 'file');",
+          "  let message = '';",
+          "  try { message = (pm.response.json().error || {}).message || ''; } catch (e) { /* not JSON */ }",
+          "  if (isUpload && message.includes('No image was sent')) {",
+          "    pm.test('Postman did not send the test image: click the cloud icon next to the file in the Body tab, or set Settings > General > Working directory to <repo>/server/postman', () => {",
+          "      pm.expect.fail('no file was attached');",
+          "    });",
+          "  }",
+          "} catch (e) { /* ignore */ }"
+        ]
+      }
+    }
+  ],
   "variable": [
     { "key": "regUsername", "value": "", "description": "Set by the Register pre-request script." },
     { "key": "regEmail", "value": "", "description": "Set by the Register pre-request script." },
@@ -464,8 +488,9 @@
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
                   "const user = pm.response.json().user;",
-                  "pm.test('avatarUrl points at /uploads/avatars/', () => pm.expect(user.avatarUrl).to.match(/^\\/uploads\\/avatars\\/.+\\.png$/));",
-                  "pm.collectionVariables.set('avatarUrl', user.avatarUrl);"
+                  "pm.test('avatarUrl points at /uploads/avatars/', () => pm.expect(user && user.avatarUrl).to.match(/^\\/uploads\\/avatars\\/.+\\.png$/));",
+                  "// Only save it when the upload worked, so a failed upload doesn't stop the run with a script error.",
+                  "if (user) pm.collectionVariables.set('avatarUrl', user.avatarUrl);"
                 ]
               }
             }
