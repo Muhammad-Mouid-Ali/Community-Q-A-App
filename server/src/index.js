@@ -10,6 +10,7 @@ const authRoutes = require('./routes/auth.routes');
 const usersRoutes = require('./routes/users.routes');
 const postsRoutes = require('./routes/posts.routes');
 const tagsRoutes = require('./routes/tags.routes');
+const commentsRoutes = require('./routes/comments.routes');
 
 const app = express();
 
@@ -53,6 +54,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/posts', postsRoutes);
 app.use('/api/tags', tagsRoutes);
+app.use('/api/comments', commentsRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

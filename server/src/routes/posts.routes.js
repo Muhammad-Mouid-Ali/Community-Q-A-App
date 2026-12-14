@@ -1,8 +1,10 @@
 const express = require('express');
 const validate = require('../middleware/validate');
 const { authenticate } = require('../middleware/auth');
-const { createPostLimiter } = require('../middleware/rateLimit');
+const { createPostLimiter, createCommentLimiter } = require('../middleware/rateLimit');
 const { validateCreatePost, validateUpdatePost } = require('../utils/postValidators');
+const { validateCreateComment } = require('../utils/commentValidators');
+const { createComment, listComments } = require('../controllers/comments.controller');
 const { uploadImage } = require('../middleware/upload');
 const {
   listPosts, getPost, createPost, updatePost, deletePost, requirePostOwner, uploadCover,
@@ -182,5 +184,68 @@ router.delete('/:id', authenticate, deletePost);
  */
 // Owner check first, so a non-owner's file is never saved.
 router.post('/:id/cover', authenticate, requirePostOwner, uploadImage('covers'), uploadCover);
+
+/**
+ * @openapi
+ * /api/posts/{id}/comments:
+ *   parameters:
+ *     - { in: path, name: id, required: true, schema: { type: integer }, description: The post's id. }
+ *   get:
+ *     summary: List a post's top-level comments, oldest first
+ *     description: Replies are not included; each comment has a replyCount, and GET /api/comments/{id}/replies lists them.
+ *     tags: [Comments]
+ *     security: []
+ *     parameters:
+ *       - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+ *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+ *     responses:
+ *       200:
+ *         description: One page of comments.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/CommentPage' }
+ *       400: { description: The id is not a positive whole number., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+ *       404: { description: No post with that id., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+ *   post:
+ *     summary: Comment on a post, or reply to a comment
+ *     description: Leave parentId out for a top-level comment. To reply, set parentId to a comment on the same post.
+ *     tags: [Comments]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [body]
+ *             properties:
+ *               body: { type: string, maxLength: 10000, description: Markdown, example: "Use `skip` and `take` with an `orderBy`." }
+ *               parentId: { type: integer, nullable: true, example: null, description: The comment being replied to. }
+ *     responses:
+ *       201:
+ *         description: The new comment.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 comment: { $ref: '#/components/schemas/Comment' }
+ *       400:
+ *         description: "Blank or too long body, a bad parentId, or a parent comment that is not on this post."
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ValidationError' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { description: No post with that id., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+ *       429:
+ *         description: More than 10 comments in a minute by the same user. Counted separately from posts.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ *             example:
+ *               error:
+ *                 message: "Too many requests: you can create at most 10 comments per minute. Try again in 42 seconds."
+ */
+router.get('/:id/comments', listComments);
+router.post('/:id/comments', authenticate, createCommentLimiter, validate(validateCreateComment), createComment);
 
 module.exports = router;

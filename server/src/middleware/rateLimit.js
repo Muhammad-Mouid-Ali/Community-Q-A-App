@@ -33,4 +33,7 @@ function createUserRateLimiter({ limit, windowMs = 60 * 1000, action }) {
 // POST /api/posts: 10 new posts per minute per user. Comments will get their own limiter from the same factory.
 const createPostLimiter = createUserRateLimiter({ limit: 10, action: 'posts' });
 
-module.exports = { createUserRateLimiter, createPostLimiter };
+// Each limiter keeps its own counters, so comments don't use up the posts allowance.
+const createCommentLimiter = createUserRateLimiter({ limit: 10, action: 'comments' });
+
+module.exports = { createUserRateLimiter, createPostLimiter, createCommentLimiter };

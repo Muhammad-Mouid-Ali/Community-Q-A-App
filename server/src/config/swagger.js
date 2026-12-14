@@ -68,6 +68,16 @@ const spec = swaggerJsdoc({
             },
           },
         },
+        // Public fields of the person who wrote a post or comment.
+        Author: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer', example: 3 },
+            username: { type: 'string', example: 'alice' },
+            avatarUrl: { type: 'string', nullable: true, example: null },
+            role: { type: 'string', enum: ['USER', 'ADMIN', 'SUPERADMIN'], example: 'USER' },
+          },
+        },
         Post: {
           type: 'object',
           properties: {
@@ -75,21 +85,37 @@ const spec = swaggerJsdoc({
             title: { type: 'string', example: 'How do I paginate with Prisma?' },
             body: { type: 'string', description: 'Markdown', example: 'I tried `skip` and `take`, but...' },
             coverImageUrl: { type: 'string', nullable: true, example: null },
-            author: {
-              type: 'object',
-              properties: {
-                id: { type: 'integer', example: 3 },
-                username: { type: 'string', example: 'alice' },
-                avatarUrl: { type: 'string', nullable: true, example: null },
-                role: { type: 'string', enum: ['USER', 'ADMIN', 'SUPERADMIN'], example: 'USER' },
-              },
-            },
+            author: { $ref: '#/components/schemas/Author' },
             tags: { type: 'array', items: { type: 'string' }, example: ['prisma', 'postgresql'] },
             score: { type: 'integer', description: 'Upvotes minus downvotes', example: 4 },
             voteCount: { type: 'integer', description: 'Number of votes cast', example: 6 },
             commentCount: { type: 'integer', example: 2 },
             createdAt: { type: 'string', format: 'date-time' },
             updatedAt: { type: 'string', format: 'date-time' },
+          },
+        },
+        Comment: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer', example: 31 },
+            postId: { type: 'integer', example: 12 },
+            parentId: { type: 'integer', nullable: true, description: 'Null for a top-level comment', example: null },
+            body: { type: 'string', description: 'Markdown', example: 'Use `skip` and `take` with an `orderBy`.' },
+            author: { $ref: '#/components/schemas/Author' },
+            score: { type: 'integer', description: 'Upvotes minus downvotes', example: 2 },
+            replyCount: { type: 'integer', description: 'Number of direct replies', example: 1 },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+        },
+        CommentPage: {
+          type: 'object',
+          properties: {
+            data: { type: 'array', items: { $ref: '#/components/schemas/Comment' } },
+            page: { type: 'integer', example: 1 },
+            limit: { type: 'integer', example: 10 },
+            total: { type: 'integer', example: 4 },
+            totalPages: { type: 'integer', example: 1 },
           },
         },
         User: {
