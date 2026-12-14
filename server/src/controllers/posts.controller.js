@@ -2,6 +2,7 @@ const prisma = require('../config/db');
 const HttpError = require('../utils/httpError');
 const parseId = require('../utils/parseId');
 const { paginate } = require('../utils/pagination');
+const { removeUpload } = require('../middleware/upload');
 
 // What we load for every post. The author is public information, so only
 // non-private fields are selected (no email, no passwordHash).
@@ -113,11 +114,14 @@ async function createPost(req, res) {
   res.status(201).json({ post: await loadPost(created.id) });
 }
 
-// Finds the post's author, or 404. Used by the permission checks below.
-async function findAuthorId(id) {
-  const post = await prisma.post.findUnique({ where: { id }, select: { authorId: true } });
+// Finds the post's author and cover, or 404. Used by the permission checks below.
+async function findPostOwner(id) {
+  const post = await prisma.post.findUnique({ where: { id }, select: { authorId: true, coverImageUrl: true } });
   if (!post) throw new HttpError(404, 'Post not found.');
-  return post.authorId;
+  return post;
+}
+async function findAuthorId(id) {
+  return (await findPostOwner(id)).authorId;
 }
 
 // PATCH /api/posts/:id   (owner or superadmin) - req.body has any of { title, body, tags }
@@ -142,7 +146,7 @@ async function updatePost(req, res) {
 // DELETE /api/posts/:id   (owner, admin or superadmin)
 async function deletePost(req, res) {
   const id = parseId(req.params.id, 'Post');
-  const authorId = await findAuthorId(id);
+  const { authorId, coverImageUrl } = await findPostOwner(id);
   const isModerator = req.user.role === 'ADMIN' || req.user.role === 'SUPERADMIN';
   if (authorId !== req.user.id && !isModerator) {
     throw new HttpError(403, 'Only the author, an admin or the superadmin can delete this post.');
@@ -151,7 +155,33 @@ async function deletePost(req, res) {
   // The database cascades the delete to the post's comments, votes, post_tags and notifications.
   // deleteMany doesn't throw if someone else deleted it a moment ago.
   await prisma.post.deleteMany({ where: { id } });
+  await removeUpload(coverImageUrl); // the cover image file goes too
   res.status(204).end();
 }
 
-module.exports = { listPosts, getPost, createPost, updatePost, deletePost };
+// Middleware for POST /api/posts/:id/cover: only the post's author may continue.
+// It runs BEFORE the upload, so nobody else's file is ever written to disk.
+async function requirePostOwner(req, res, next) {
+  const id = parseId(req.params.id, 'Post');
+  const post = await findPostOwner(id);
+  if (post.authorId !== req.user.id) {
+    throw new HttpError(403, 'Only the author can change this post\'s cover image.');
+  }
+  req.post = { id, ...post };
+  next();
+}
+
+// POST /api/posts/:id/cover   (author only; multipart field "image")
+async function uploadCover(req, res) {
+  const { id, coverImageUrl: oldUrl } = req.post;
+  try {
+    await prisma.post.update({ where: { id }, data: { coverImageUrl: req.file.url } });
+  } catch (err) {
+    await removeUpload(req.file.url); // don't leave an orphan file if saving the URL failed
+    throw err;
+  }
+  await removeUpload(oldUrl); // replacing a cover deletes the old file
+  res.json({ post: await loadPost(id) });
+}
+
+module.exports = { listPosts, getPost, createPost, updatePost, deletePost, requirePostOwner, uploadCover };

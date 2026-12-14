@@ -5,6 +5,7 @@ const cors = require('cors');
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./config/swagger');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
+const { UPLOAD_ROOT } = require('./middleware/upload');
 const authRoutes = require('./routes/auth.routes');
 const usersRoutes = require('./routes/users.routes');
 const postsRoutes = require('./routes/posts.routes');
@@ -14,6 +15,12 @@ const app = express();
 
 app.use(cors());
 app.use(express.json());
+
+// Uploaded images (avatars, post covers) at /uploads/<folder>/<file>.
+// nosniff stops browsers from treating a file as anything other than its declared image type.
+app.use('/uploads', express.static(UPLOAD_ROOT, {
+  setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
+}));
 
 // API docs: interactive UI at /api-docs, raw OpenAPI JSON at /api-docs.json (importable into Postman)
 app.get('/api-docs.json', (req, res) => res.json(swaggerSpec));
