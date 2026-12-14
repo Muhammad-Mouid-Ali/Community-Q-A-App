@@ -788,6 +788,95 @@
           ]
         },
         {
+          "name": "Search posts",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts?search=PRISMA",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "posts"],
+              "query": [{ "key": "search", "value": "PRISMA", "description": "Matches the title or body, ignoring case." }]
+            },
+            "description": "Finds the seeded post \"Prisma: one vote per user per post?\"."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('at least one match', () => pm.expect(body.total).to.be.above(0));",
+                  "pm.test('every match has the word in its title or body', () => body.data.forEach((p) => pm.expect((p.title + ' ' + p.body).toLowerCase()).to.include('prisma')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search posts with a tag",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts?search=useEffect&tag=react&page=1&limit=5",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "posts"],
+              "query": [
+                { "key": "search", "value": "useEffect" },
+                { "key": "tag", "value": "react" },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "5" }
+              ]
+            },
+            "description": "Search, tag and pagination together: a post must match both filters."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('every match has the tag and the word', () => body.data.forEach((p) => { pm.expect(p.tags).to.include('react'); pm.expect((p.title + ' ' + p.body).toLowerCase()).to.include('useeffect'); }));",
+                  "pm.test('limit applied', () => pm.expect(body.limit).to.eql(5));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search posts - no match (empty)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts?search=zzzz-no-post-says-this",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "posts"],
+              "query": [{ "key": "search", "value": "zzzz-no-post-says-this" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('no posts, total 0', () => { const b = pm.response.json(); pm.expect(b.data).to.eql([]); pm.expect(b.total).to.eql(0); pm.expect(b.totalPages).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Get post",
           "request": {
             "auth": { "type": "noauth" },

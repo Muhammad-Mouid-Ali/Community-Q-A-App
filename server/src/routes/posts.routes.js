@@ -17,6 +17,7 @@ const router = express.Router();
  *       - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
  *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
  *       - { in: query, name: tag, schema: { type: string }, example: react, description: Only posts with this tag (case-insensitive). }
+ *       - { in: query, name: search, schema: { type: string, maxLength: 100 }, example: prisma, description: "Only posts whose title or body contains this text (case-insensitive). Combines with tag and pagination." }
  *     responses:
  *       200:
  *         description: One page of posts.
