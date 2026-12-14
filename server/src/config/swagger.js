@@ -89,6 +89,7 @@ const spec = swaggerJsdoc({
             tags: { type: 'array', items: { type: 'string' }, example: ['prisma', 'postgresql'] },
             score: { type: 'integer', description: 'Upvotes minus downvotes', example: 4 },
             voteCount: { type: 'integer', description: 'Number of votes cast', example: 6 },
+            myVote: { type: 'integer', enum: [1, -1, 0], nullable: true, description: "Your own vote when a valid token is sent (0 = no vote); null for a visitor", example: 1 },
             commentCount: { type: 'integer', example: 2 },
             createdAt: { type: 'string', format: 'date-time' },
             updatedAt: { type: 'string', format: 'date-time' },
@@ -103,9 +104,25 @@ const spec = swaggerJsdoc({
             body: { type: 'string', description: 'Markdown', example: 'Use `skip` and `take` with an `orderBy`.' },
             author: { $ref: '#/components/schemas/Author' },
             score: { type: 'integer', description: 'Upvotes minus downvotes', example: 2 },
+            myVote: { type: 'integer', enum: [1, -1, 0], nullable: true, description: "Your own vote when a valid token is sent (0 = no vote); null for a visitor", example: 0 },
             replyCount: { type: 'integer', description: 'Number of direct replies', example: 1 },
             createdAt: { type: 'string', format: 'date-time' },
             updatedAt: { type: 'string', format: 'date-time' },
+          },
+        },
+        VoteRequest: {
+          type: 'object',
+          required: ['value'],
+          properties: {
+            value: { type: 'integer', enum: [1, -1], description: '1 = upvote, -1 = downvote', example: 1 },
+          },
+        },
+        VoteResult: {
+          type: 'object',
+          properties: {
+            score: { type: 'integer', description: 'Upvotes minus downvotes, after this vote', example: 5 },
+            voteCount: { type: 'integer', description: 'Number of votes cast, after this vote', example: 7 },
+            myVote: { type: 'integer', enum: [1, -1, 0], description: 'Your vote now; 0 means you have no vote', example: 1 },
           },
         },
         CommentPage: {

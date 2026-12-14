@@ -47,6 +47,20 @@ async function authenticate(req, res, next) {
   next();
 }
 
+// For public routes that show a little more to a logged-in user (e.g. your own vote).
+// No token, or a token that is invalid or expired, simply means "visitor":
+// req.user stays undefined and the request carries on. It never answers 401.
+async function optionalAuth(req, res, next) {
+  const header = req.get('Authorization') || '';
+  if (!header) return next();
+  try {
+    await authenticate(req, res, () => {});
+  } catch {
+    req.user = undefined; // a bad token on a public page is treated like no token
+  }
+  next();
+}
+
 // Builds a middleware that lets only the given roles through. Use after authenticate.
 function requireRole(...roles) {
   return (req, res, next) => {
@@ -63,4 +77,4 @@ function requireRole(...roles) {
 const isAdmin = requireRole('ADMIN', 'SUPERADMIN');
 const isSuperadmin = requireRole('SUPERADMIN');
 
-module.exports = { authenticate, isAdmin, isSuperadmin, requireRole };
+module.exports = { authenticate, optionalAuth, isAdmin, isSuperadmin, requireRole };

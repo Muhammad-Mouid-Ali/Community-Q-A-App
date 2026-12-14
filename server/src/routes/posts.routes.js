@@ -1,10 +1,12 @@
 const express = require('express');
 const validate = require('../middleware/validate');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, optionalAuth } = require('../middleware/auth');
 const { createPostLimiter, createCommentLimiter } = require('../middleware/rateLimit');
 const { validateCreatePost, validateUpdatePost } = require('../utils/postValidators');
 const { validateCreateComment } = require('../utils/commentValidators');
 const { createComment, listComments } = require('../controllers/comments.controller');
+const { validateVote } = require('../utils/voteValidators');
+const { votePost } = require('../controllers/votes.controller');
 const { uploadImage } = require('../middleware/upload');
 const {
   listPosts, getPost, createPost, updatePost, deletePost, requirePostOwner, uploadCover,
@@ -17,8 +19,9 @@ const router = express.Router();
  * /api/posts:
  *   get:
  *     summary: List posts, newest first
+ *     description: Public. With a valid token, each post's myVote shows your own vote.
  *     tags: [Posts]
- *     security: []
+ *     security: [{}, { bearerAuth: [] }]
  *     parameters:
  *       - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
  *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
@@ -76,7 +79,8 @@ const router = express.Router();
  *               error:
  *                 message: "Too many requests: you can create at most 10 posts per minute. Try again in 42 seconds."
  */
-router.get('/', listPosts);
+// optionalAuth: public, but a valid token fills in each post's myVote.
+router.get('/', optionalAuth, listPosts);
 // The limiter runs after authenticate (so it can count per user) and before
 // validation (so rejected attempts count too).
 router.post('/', authenticate, createPostLimiter, validate(validateCreatePost), createPost);
@@ -88,8 +92,9 @@ router.post('/', authenticate, createPostLimiter, validate(validateCreatePost), 
  *     - { in: path, name: id, required: true, schema: { type: integer } }
  *   get:
  *     summary: One post
+ *     description: Public. With a valid token, myVote shows your own vote.
  *     tags: [Posts]
- *     security: []
+ *     security: [{}, { bearerAuth: [] }]
  *     responses:
  *       200:
  *         description: The post.
@@ -142,7 +147,7 @@ router.post('/', authenticate, createPostLimiter, validate(validateCreatePost), 
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { description: No post with that id., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
  */
-router.get('/:id', getPost);
+router.get('/:id', optionalAuth, getPost);
 router.patch('/:id', authenticate, validate(validateUpdatePost), updatePost);
 router.delete('/:id', authenticate, deletePost);
 
@@ -194,7 +199,7 @@ router.post('/:id/cover', authenticate, requirePostOwner, uploadImage('covers'),
  *     summary: List a post's top-level comments, oldest first
  *     description: Replies are not included; each comment has a replyCount, and GET /api/comments/{id}/replies lists them.
  *     tags: [Comments]
- *     security: []
+ *     security: [{}, { bearerAuth: [] }]
  *     parameters:
  *       - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
  *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
@@ -245,7 +250,42 @@ router.post('/:id/cover', authenticate, requirePostOwner, uploadImage('covers'),
  *               error:
  *                 message: "Too many requests: you can create at most 10 comments per minute. Try again in 42 seconds."
  */
-router.get('/:id/comments', listComments);
+router.get('/:id/comments', optionalAuth, listComments);
 router.post('/:id/comments', authenticate, createCommentLimiter, validate(validateCreateComment), createComment);
+
+/**
+ * @openapi
+ * /api/posts/{id}/vote:
+ *   post:
+ *     summary: Upvote or downvote a post
+ *     description: |
+ *       Send `{ "value": 1 }` to upvote or `{ "value": -1 }` to downvote.
+ *       - No vote yet: the vote is added.
+ *       - The same value again: your vote is removed (myVote becomes 0).
+ *       - The other value: your vote is switched.
+ *     tags: [Votes]
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: integer } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/VoteRequest' }
+ *     responses:
+ *       200:
+ *         description: The post's new totals and your vote.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/VoteResult' }
+ *       400:
+ *         description: value is not 1 or -1, or the id is not a positive whole number.
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/ValidationError' }
+ *       401: { $ref: '#/components/responses/Unauthorized' }
+ *       404: { description: No post with that id., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+ *       409: { description: "Two votes from the same user arrived at the same moment (e.g. a double click); the database kept one.", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+ */
+router.post('/:id/vote', authenticate, validate(validateVote), votePost);
 
 module.exports = router;

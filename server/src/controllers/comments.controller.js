@@ -2,6 +2,7 @@ const prisma = require('../config/db');
 const HttpError = require('../utils/httpError');
 const parseId = require('../utils/parseId');
 const { paginate } = require('../utils/pagination');
+const { getScores, getMyVotes, myVoteFor } = require('../utils/votes');
 
 // What we load for every comment: public author fields only, plus counts.
 const commentQuery = {
@@ -11,19 +12,9 @@ const commentQuery = {
   },
 };
 
-// Adds up the +1/-1 votes of each comment in one query: { commentId: score }.
-async function getScores(commentIds) {
-  if (commentIds.length === 0) return {};
-  const rows = await prisma.vote.groupBy({
-    by: ['commentId'],
-    where: { commentId: { in: commentIds } },
-    _sum: { value: true },
-  });
-  return Object.fromEntries(rows.map((r) => [r.commentId, r._sum.value ?? 0]));
-}
-
 // Turns a Prisma comment row into the API shape. The column is `content`; the API calls it `body`.
-function toApiComment(comment, scores) {
+// scores = { commentId: score }; myVotes = { commentId: 1|-1 }, or null for a visitor.
+function toApiComment(comment, scores, myVotes) {
   return {
     id: comment.id,
     postId: comment.postId,
@@ -31,6 +22,7 @@ function toApiComment(comment, scores) {
     body: comment.content,
     author: comment.author,
     score: scores[comment.id] ?? 0,
+    myVote: myVoteFor(myVotes, comment.id), // 1, -1 or 0 for the logged-in user; null for a visitor
     replyCount: comment._count.replies,
     createdAt: comment.createdAt,
     updatedAt: comment.updatedAt,
@@ -44,8 +36,9 @@ async function pageOfComments(req, where) {
     where,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], // oldest first, like a conversation
   });
-  const scores = await getScores(result.data.map((c) => c.id));
-  return { ...result, data: result.data.map((c) => toApiComment(c, scores)) };
+  const ids = result.data.map((c) => c.id);
+  const [scores, myVotes] = await Promise.all([getScores('commentId', ids), getMyVotes('commentId', req.user?.id, ids)]);
+  return { ...result, data: result.data.map((c) => toApiComment(c, scores, myVotes)) };
 }
 
 async function ensurePostExists(postId) {
@@ -79,7 +72,7 @@ async function createComment(req, res) {
     if (err.code === 'P2003') throw new HttpError(404, 'The post or the comment you are replying to no longer exists.');
     throw err;
   }
-  res.status(201).json({ comment: toApiComment(created, {}) }); // a new comment has no votes yet
+  res.status(201).json({ comment: toApiComment(created, {}, {}) }); // a new comment has no votes yet
 }
 
 // GET /api/posts/:id/comments?page=&limit=   (public) - top-level comments only
