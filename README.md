@@ -137,7 +137,7 @@ Promote/demote: you can't change your own role (`403`) or the superadmin's (`403
 | `PATCH` | `/api/posts/:id` | Author, superadmin | Change any of `title`, `body`, `tags` (sending `tags` replaces the list). |
 | `DELETE` | `/api/posts/:id` | Author, admin, superadmin | `204`. The post's comments, votes, tag links and notifications are deleted with it (database cascade). |
 
-Every post comes back as `{ id, title, body, coverImageUrl, author: { id, username, avatarUrl, role }, tags: [...], score, voteCount, commentCount, createdAt, updatedAt }`. `score` is upvotes minus downvotes; `voteCount` is how many votes were cast. `body` is Markdown.
+Every post comes back as `{ id, title, body, coverImageUrl, author: { id, username, avatarUrl, role }, tags: [...], score, voteCount, myVote, commentCount, createdAt, updatedAt }` (`myVote`: see [Votes](#votes)). `score` is upvotes minus downvotes; `voteCount` is how many votes were cast. `body` is Markdown.
 
 Rules: title 5-200 characters, body required (Markdown, up to 50,000 characters), at most 5 tags. Tag names are trimmed, lowercased and de-duplicated, may use letters, numbers and `+ # . -` (e.g. `node.js`, `c#`), and are created automatically the first time they're used. Bad input gives `400`; someone else's post gives `403`.
 
@@ -175,11 +175,28 @@ Tags are created and linked through the posts endpoints (see above); there's no 
 | `GET` | `/api/comments/:id/replies` | Public | Paginated direct replies to a comment, oldest first. `404` if the comment doesn't exist. |
 | `DELETE` | `/api/comments/:id` | Author, admin, superadmin | `204`. All its replies (and their replies) and votes are deleted with it (database cascade). |
 
-Every comment comes back as `{ id, postId, parentId, body, author: { id, username, avatarUrl, role }, score, replyCount, createdAt, updatedAt }`. `parentId` is `null` for a top-level comment, and `body` is Markdown.
+Every comment comes back as `{ id, postId, parentId, body, author: { id, username, avatarUrl, role }, score, myVote, replyCount, createdAt, updatedAt }`. `parentId` is `null` for a top-level comment, and `body` is Markdown.
 
 Rules: body required, up to 10,000 characters (`400` if blank or too long). A reply's parent must be a comment **on the same post** (`400` otherwise; the database enforces this too with a composite foreign key). Replies can be nested to any depth. Unknown post `404`; someone else's comment `403`; no token `401`.
 
 **Rate limit:** adding comments is limited to **10 per minute per user**, counted separately from the posts limit, with the same `429` message and headers.
+
+### Votes
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `POST` | `/api/posts/:id/vote` | Logged in | Body `{ "value": 1 }` (upvote) or `{ "value": -1 }` (downvote). Returns `{ score, voteCount, myVote }`. |
+| `POST` | `/api/comments/:id/vote` | Logged in | The same for a comment. |
+
+How a vote works, all in one database transaction:
+
+- **No vote yet:** your vote is added.
+- **The same value again:** your vote is removed (`myVote` becomes `0`). Clicking the up arrow twice undoes the upvote.
+- **The other value:** your vote is switched (the score moves by 2).
+
+Each user has at most **one vote per post and one per comment**. The database enforces this with unique indexes on `(user_id, post_id)` and `(user_id, comment_id)`, so even two requests at the same instant (a double click) can't create a second row: the loser gets `409` instead of a server error. `value` other than `1` / `-1` is `400`, an unknown post or comment `404`, no token `401`. You can vote on your own posts and comments.
+
+**Your vote in lists:** `GET /api/posts`, `GET /api/posts/:id`, `GET /api/posts/:id/comments` and `GET /api/comments/:id/replies` are public, but if you send a valid token each item has `myVote`: `1`, `-1` or `0` (no vote). Without a token (or with an expired one) `myVote` is `null`. The frontend uses it to highlight the arrows.
 
 ### Sending the token
 

@@ -3,6 +3,7 @@ const HttpError = require('../utils/httpError');
 const parseId = require('../utils/parseId');
 const { paginate } = require('../utils/pagination');
 const { removeUpload } = require('../middleware/upload');
+const { getScores, getMyVotes, myVoteFor } = require('../utils/votes');
 
 // What we load for every post. The author is public information, so only
 // non-private fields are selected (no email, no passwordHash).
@@ -14,20 +15,10 @@ const postQuery = {
   },
 };
 
-// Adds up the +1/-1 votes of each post in one query: { postId: score }.
-async function getScores(postIds) {
-  if (postIds.length === 0) return {};
-  const rows = await prisma.vote.groupBy({
-    by: ['postId'],
-    where: { postId: { in: postIds } },
-    _sum: { value: true },
-  });
-  return Object.fromEntries(rows.map((r) => [r.postId, r._sum.value ?? 0]));
-}
-
 // Turns a Prisma post row into the shape the API returns.
 // The database column is `content`; the API calls it `body`.
-function toApiPost(post, scores) {
+// scores = { postId: score }; myVotes = { postId: 1|-1 }, or null for a visitor.
+function toApiPost(post, scores, myVotes) {
   return {
     id: post.id,
     title: post.title,
@@ -37,17 +28,19 @@ function toApiPost(post, scores) {
     tags: post.tags.map((t) => t.tag.name),
     score: scores[post.id] ?? 0, // upvotes minus downvotes
     voteCount: post._count.votes, // how many votes in total
+    myVote: myVoteFor(myVotes, post.id), // 1, -1 or 0 for the logged-in user; null for a visitor
     commentCount: post._count.comments,
     createdAt: post.createdAt,
     updatedAt: post.updatedAt,
   };
 }
 
-// Loads one post in API shape, or throws 404.
-async function loadPost(id) {
+// Loads one post in API shape, or throws 404. userId (optional) fills in myVote.
+async function loadPost(id, userId) {
   const post = await prisma.post.findUnique({ where: { id }, ...postQuery });
   if (!post) throw new HttpError(404, 'Post not found.');
-  return toApiPost(post, await getScores([id]));
+  const [scores, myVotes] = await Promise.all([getScores('postId', [id]), getMyVotes('postId', userId, [id])]);
+  return toApiPost(post, scores, myVotes);
 }
 
 // Prisma nested write that links tag names to a post, creating any tag that doesn't exist yet.
@@ -89,13 +82,14 @@ async function listPosts(req, res) {
     where,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], // newest first; id breaks ties
   });
-  const scores = await getScores(result.data.map((p) => p.id));
-  res.json({ ...result, data: result.data.map((p) => toApiPost(p, scores)) });
+  const ids = result.data.map((p) => p.id);
+  const [scores, myVotes] = await Promise.all([getScores('postId', ids), getMyVotes('postId', req.user?.id, ids)]);
+  res.json({ ...result, data: result.data.map((p) => toApiPost(p, scores, myVotes)) });
 }
 
-// GET /api/posts/:id   (public)
+// GET /api/posts/:id   (public; myVote is filled in when a valid token is sent)
 async function getPost(req, res) {
-  const post = await loadPost(parseId(req.params.id, 'Post'));
+  const post = await loadPost(parseId(req.params.id, 'Post'), req.user?.id);
   res.json({ post });
 }
 
@@ -111,7 +105,7 @@ async function createPost(req, res) {
     },
     select: { id: true },
   });
-  res.status(201).json({ post: await loadPost(created.id) });
+  res.status(201).json({ post: await loadPost(created.id, req.user.id) });
 }
 
 // Finds the post's author and cover, or 404. Used by the permission checks below.
@@ -140,7 +134,7 @@ async function updatePost(req, res) {
   if (tags !== undefined) data.tags = { deleteMany: {}, create: tagLinks(tags) };
 
   await prisma.post.update({ where: { id }, data });
-  res.json({ post: await loadPost(id) });
+  res.json({ post: await loadPost(id, req.user.id) });
 }
 
 // DELETE /api/posts/:id   (owner, admin or superadmin)
@@ -181,7 +175,7 @@ async function uploadCover(req, res) {
     throw err;
   }
   await removeUpload(oldUrl); // replacing a cover deletes the old file
-  res.json({ post: await loadPost(id) });
+  res.json({ post: await loadPost(id, req.user.id) });
 }
 
 module.exports = { listPosts, getPost, createPost, updatePost, deletePost, requirePostOwner, uploadCover };
