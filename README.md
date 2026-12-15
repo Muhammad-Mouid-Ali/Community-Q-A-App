@@ -198,6 +198,27 @@ Each user has at most **one vote per post and one per comment**. The database en
 
 **Your vote in lists:** `GET /api/posts`, `GET /api/posts/:id`, `GET /api/posts/:id/comments` and `GET /api/comments/:id/replies` are public, but if you send a valid token each item has `myVote`: `1`, `-1` or `0` (no vote). Without a token (or with an expired one) `myVote` is `null`. The frontend uses it to highlight the arrows.
 
+### Notifications
+
+Created automatically, in the same database transaction as the action that causes them:
+
+| Type | When | Who gets it |
+|---|---|---|
+| `post_comment` | Someone comments on your post, or replies to a comment on your post | The post's author |
+| `comment_reply` | Someone replies to your comment | The comment's author |
+| `role_change` | The superadmin promotes or demotes you | The user whose role changed |
+
+You're never notified about your own actions (the database blocks it with a CHECK too), and nobody gets two notifications for the same comment: if you're both the post's author and the author of the comment being replied to, you get only `comment_reply`.
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `GET` | `/api/notifications` | Logged in | Your notifications, newest first, paginated (`?page`, `?limit`). `?unread=true` for unread only. Returns `{ data, page, limit, total, totalPages, unreadCount }`. |
+| `GET` | `/api/notifications/unread-count` | Logged in | `{ unreadCount }`, for the bell badge. |
+| `PATCH` | `/api/notifications/:id/read` | Logged in | Marks one as read. Returns `{ notification, unreadCount }`. Someone else's notification gives `404`, the same as an unknown id. |
+| `PATCH` | `/api/notifications/read-all` | Logged in | Marks all yours as read. Returns `{ updated, unreadCount: 0 }`. |
+
+Each notification is `{ id, type, isRead, createdAt, actor: { id, username, avatarUrl }, post: { id, title }, comment: { id, excerpt } }`. `actor` is `null` if that account was deleted; `post` and `comment` are `null` for `role_change`; `excerpt` is the first 100 characters of the comment. Deleting the post or comment deletes its notifications.
+
 ### Sending the token
 
 Protected endpoints need the header `Authorization: Bearer <token>`. A missing, invalid or expired token gives `401`; a valid token with too low a role gives `403`. The role is read fresh from the database on every request, so a promotion or demotion applies immediately.
