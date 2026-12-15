@@ -95,7 +95,7 @@ npm run dev               # Vite prints the local URL, usually http://localhost:
    - `baseUrl` is already `http://localhost:5000`.
 3. Select **Community Q&A - Local** in the environment dropdown (top right).
 4. For the upload requests, set Postman's working directory to the repo's `server/postman` folder (**Settings > General > Working directory**). The test images are in `server/postman/fixtures/`.
-5. With the server running, right-click the collection and choose **Run collection** (keep the top-to-bottom order). The **Rate limit** folder is last on purpose: afterwards alice can't create posts or comments for a minute.
+5. With the server running, right-click the collection and choose **Run collection** (keep the top-to-bottom order). The **Permissions** folder logs in as bob (user) and dave (admin) too, and checks the permission table below. The **Rate limit** folder is last on purpose: afterwards alice can't create posts or comments for a minute.
 
 **Auth > Login** saves the returned JWT as `token`, which every request sends as `Authorization: Bearer {{token}}`. **Users > Login as superadmin** saves `superadminToken`, which the admin-only requests use. Every request has tests, including the failure cases: no token gives 401, a regular user on an admin route gives 403, a wrong password gives 401, plus 400 / 404 / 409 cases.
 
@@ -218,6 +218,22 @@ You're never notified about your own actions (the database blocks it with a CHEC
 | `PATCH` | `/api/notifications/read-all` | Logged in | Marks all yours as read. Returns `{ updated, unreadCount: 0 }`. |
 
 Each notification is `{ id, type, isRead, createdAt, actor: { id, username, avatarUrl }, post: { id, title }, comment: { id, excerpt } }`. `actor` is `null` if that account was deleted; `post` and `comment` are `null` for `role_change`; `excerpt` is the first 100 characters of the comment. Deleting the post or comment deletes its notifications.
+
+### Who can do what
+
+| Action | Visitor | User | Admin | Superadmin |
+|---|---|---|---|---|
+| Read posts, comments, tags | ✓ | ✓ | ✓ | ✓ |
+| Create posts and comments, vote, upload own avatar | | ✓ | ✓ | ✓ |
+| Edit / delete own post, delete own comment, change own post's cover | | ✓ | ✓ | ✓ |
+| Edit someone else's post | | | | ✓ |
+| Change someone else's post cover | | | | |
+| Delete someone else's post or comment | | | ✓ | ✓ |
+| List users | | | ✓ | ✓ |
+| Promote / demote users | | | | ✓ |
+| Read or mark someone else's notifications | | | | |
+
+The **Permissions** folder in the Postman collection checks every "someone else's" row for a user, an admin and the superadmin. A refused action gives `403`, except other people's notifications, which give `404` so their ids stay private.
 
 ### Sending the token
 
