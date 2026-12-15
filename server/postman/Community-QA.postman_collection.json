@@ -48,7 +48,12 @@
     { "key": "votePostId", "value": "", "description": "Set by Votes > Create a post to vote on (alice's)." },
     { "key": "voteCommentId", "value": "", "description": "Set by Votes > Add a comment to vote on." },
     { "key": "notePostId", "value": "", "description": "Set by Notifications > Create a post (alice's)." },
-    { "key": "notificationId", "value": "", "description": "Set by Notifications > List notifications." }
+    { "key": "notificationId", "value": "", "description": "Set by Notifications > List notifications." },
+    { "key": "permPostId", "value": "", "description": "Set by Permissions > Setup (alice's post that admin deletes)." },
+    { "key": "permPost2Id", "value": "", "description": "Set by Permissions > Setup (alice's post that the superadmin deletes)." },
+    { "key": "permCommentId", "value": "", "description": "Set by Permissions > Setup (alice's comment that admin deletes)." },
+    { "key": "permComment2Id", "value": "", "description": "Set by Permissions > Setup (alice's comment that the superadmin deletes)." },
+    { "key": "permNotificationId", "value": "", "description": "Set by Permissions > Setup (one of alice's notifications)." }
   ],
   "item": [
     {
@@ -2105,6 +2110,412 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "Permissions",
+      "description": "The permission table, checked for each role. **user** = bob, **admin** = dave, **superadmin** = the seeded superadmin. Every action is done to something that belongs to **alice** (or, for promote/demote, to carol, saved as `targetUserId` by Users > List users). Run after **Auth > Login** (alice), **Users > Login as superadmin** and **Users > List users**. The setup requests create alice's posts and comments, and they're all deleted by the end.\n\n| Action on alice's things | user | admin | superadmin |\n|---|---|---|---|\n| List users | 403 | 200 | 200 |\n| Promote / demote a user | 403 | 403 | 200 |\n| Edit her post | 403 | 403 | 200 |\n| Change her post's cover | 403 | 403 | 403 |\n| Delete her comment | 403 | 204 | 204 |\n| Mark her notification as read | 404 | 404 | 404 |\n| Delete her post | 403 | 204 | 204 |",
+      "item": [
+        {
+          "name": "Setup - login as admin (saves adminToken)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"dave@example.com\",\n  \"password\": \"{{samplePassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] },
+            "description": "dave is the seeded admin."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('dave is an admin', () => pm.expect(body.user.role).to.eql('ADMIN'));",
+                  "if (body.token) pm.environment.set('adminToken', body.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup - login as bob (saves bobToken)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"bob@example.com\",\n  \"password\": \"{{samplePassword}}\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] },
+            "description": "bob is a regular user who doesn't own any of the things below."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.token) pm.environment.set('bobToken', body.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup - alice creates post 1 (saves permPostId)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Permission test post 1\",\n  \"body\": \"alice owns this.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts", "host": ["{{baseUrl}}"], "path": ["api", "posts"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('permPostId', pm.response.json().post.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup - alice creates post 2 (saves permPost2Id)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Permission test post 2\",\n  \"body\": \"alice owns this too.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts", "host": ["{{baseUrl}}"], "path": ["api", "posts"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('permPost2Id', pm.response.json().post.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup - alice comments (saves permCommentId)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"alice's first comment.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('permCommentId', pm.response.json().comment.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup - alice comments again (saves permComment2Id)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"alice's second comment.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('permComment2Id', pm.response.json().comment.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setup - bob comments on alice's post 2",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{bobToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"bob's comment gives alice a notification.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPost2Id}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPost2Id}}", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 201', () => pm.response.to.have.status(201));"] }
+            }
+          ]
+        },
+        {
+          "name": "Setup - alice's notifications (saves permNotificationId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications?limit=1", "host": ["{{baseUrl}}"], "path": ["api", "notifications"], "query": [{ "key": "limit", "value": "1" }] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json().data[0];",
+                  "pm.test('newest is bob\\'s comment', () => pm.expect(n && n.actor.username).to.eql('bob'));",
+                  "if (n) pm.collectionVariables.set('permNotificationId', n.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List users - user (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{bobToken}}", "type": "string" }] },
+            "method": "GET", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "List users - admin (200)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "GET", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 200', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "List users - superadmin (200)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "GET", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 200', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "Promote carol - user (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{bobToken}}", "type": "string" }] },
+            "method": "PATCH", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{targetUserId}}/promote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{targetUserId}}", "promote"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Promote carol - admin (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "PATCH", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{targetUserId}}/promote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{targetUserId}}", "promote"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Promote carol - superadmin (200)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "PATCH", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{targetUserId}}/promote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{targetUserId}}", "promote"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 200', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "Demote carol - user (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{bobToken}}", "type": "string" }] },
+            "method": "PATCH", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{targetUserId}}/demote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{targetUserId}}", "demote"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Demote carol - admin (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "PATCH", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{targetUserId}}/demote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{targetUserId}}", "demote"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Demote carol - superadmin (200)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "PATCH", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{targetUserId}}/demote", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{targetUserId}}", "demote"] },
+            "description": "Puts carol back to a regular user."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 200', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "Edit alice's post - user (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{bobToken}}", "type": "string" }] },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Edited by someone else\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Edit alice's post - admin (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Edited by someone else\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Edit alice's post - superadmin (200)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Edited by the superadmin\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 200', () => pm.response.to.have.status(200));", "pm.test('title changed', () => pm.expect(pm.response.json().post.title).to.eql('Edited by the superadmin'));"] } }]
+        },
+        {
+          "name": "Change alice's cover - user (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{bobToken}}", "type": "string" }] },
+            "method": "POST", "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "note", "value": "The owner check runs before the upload, so no file is needed.", "type": "text" }] },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}/cover", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}", "cover"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Change alice's cover - admin (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "POST", "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "note", "value": "The owner check runs before the upload, so no file is needed.", "type": "text" }] },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}/cover", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}", "cover"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Change alice's cover - superadmin (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "POST", "header": [],
+            "body": { "mode": "formdata", "formdata": [{ "key": "note", "value": "The owner check runs before the upload, so no file is needed.", "type": "text" }] },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}/cover", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}", "cover"] },
+            "description": "The cover image is the author's only, even for the superadmin."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Delete alice's comment - user (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{bobToken}}", "type": "string" }] },
+            "method": "DELETE", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{permCommentId}}", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{permCommentId}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Delete alice's comment - admin (204)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "DELETE", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{permCommentId}}", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{permCommentId}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] } }]
+        },
+        {
+          "name": "Delete alice's comment - superadmin (204)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "DELETE", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/comments/{{permComment2Id}}", "host": ["{{baseUrl}}"], "path": ["api", "comments", "{{permComment2Id}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] } }]
+        },
+        {
+          "name": "Mark alice's notification read - user (404)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{bobToken}}", "type": "string" }] },
+            "method": "PATCH", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications/{{permNotificationId}}/read", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "{{permNotificationId}}", "read"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Mark alice's notification read - admin (404)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "PATCH", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications/{{permNotificationId}}/read", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "{{permNotificationId}}", "read"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Mark alice's notification read - superadmin (404)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "PATCH", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications/{{permNotificationId}}/read", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "{{permNotificationId}}", "read"] },
+            "description": "Notifications are private, even from the superadmin."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "Delete alice's post - user (403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{bobToken}}", "type": "string" }] },
+            "method": "DELETE", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Delete alice's post - admin (204)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "DELETE", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] } }]
+        },
+        {
+          "name": "Delete alice's post - superadmin (204)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "DELETE", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPost2Id}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPost2Id}}"] },
+            "description": "Also removes bob's comment and alice's notification about it."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] } }]
         }
       ]
     },

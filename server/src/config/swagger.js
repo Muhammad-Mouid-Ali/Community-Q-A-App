@@ -14,6 +14,18 @@ const spec = swaggerJsdoc({
         'Protected endpoints need `Authorization: Bearer <token>`; use the **Authorize** button above.',
     },
     servers: [{ url: '/', description: 'This server' }],
+    // Sections in the Swagger UI, in this order.
+    tags: [
+      { name: 'Auth', description: 'Register, log in, and who am I.' },
+      { name: 'Users', description: 'Your profile; the user list (admin) and promote/demote (superadmin).' },
+      { name: 'Posts', description: 'Questions and articles. Public to read; edit and delete follow the permission table.' },
+      { name: 'Comments', description: 'Comments and replies on posts.' },
+      { name: 'Votes', description: 'Upvote / downvote posts and comments. The same vote again removes it.' },
+      { name: 'Tags', description: 'Tags with their post counts.' },
+      { name: 'Notifications', description: 'Your notifications: new comments, replies and role changes.' },
+      { name: 'Uploads', description: 'Avatar and post cover images (multipart/form-data, field "image").' },
+      { name: 'System', description: 'Health check.' },
+    ],
     components: {
       securitySchemes: {
         bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
