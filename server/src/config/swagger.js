@@ -125,6 +125,43 @@ const spec = swaggerJsdoc({
             myVote: { type: 'integer', enum: [1, -1, 0], description: 'Your vote now; 0 means you have no vote', example: 1 },
           },
         },
+        Notification: {
+          type: 'object',
+          properties: {
+            id: { type: 'integer', example: 15 },
+            type: { type: 'string', enum: ['post_comment', 'comment_reply', 'role_change'], example: 'comment_reply' },
+            isRead: { type: 'boolean', example: false },
+            createdAt: { type: 'string', format: 'date-time' },
+            actor: {
+              type: 'object',
+              nullable: true,
+              description: 'Who did it; null if that account was deleted',
+              properties: {
+                id: { type: 'integer', example: 4 },
+                username: { type: 'string', example: 'bob' },
+                avatarUrl: { type: 'string', nullable: true, example: null },
+              },
+            },
+            post: {
+              type: 'object',
+              nullable: true,
+              description: 'null for role_change',
+              properties: {
+                id: { type: 'integer', example: 12 },
+                title: { type: 'string', example: 'How do I paginate with Prisma?' },
+              },
+            },
+            comment: {
+              type: 'object',
+              nullable: true,
+              description: 'The new comment or reply; null for role_change',
+              properties: {
+                id: { type: 'integer', example: 31 },
+                excerpt: { type: 'string', description: 'First 100 characters', example: 'Use `skip` and `take` with an `orderBy`.' },
+              },
+            },
+          },
+        },
         CommentPage: {
           type: 'object',
           properties: {

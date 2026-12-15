@@ -46,7 +46,9 @@
     { "key": "replyId", "value": "", "description": "Set by Comments > Reply to comment." },
     { "key": "otherCommentId", "value": "", "description": "Set by Comments > Add comment as superadmin." },
     { "key": "votePostId", "value": "", "description": "Set by Votes > Create a post to vote on (alice's)." },
-    { "key": "voteCommentId", "value": "", "description": "Set by Votes > Add a comment to vote on." }
+    { "key": "voteCommentId", "value": "", "description": "Set by Votes > Add a comment to vote on." },
+    { "key": "notePostId", "value": "", "description": "Set by Notifications > Create a post (alice's)." },
+    { "key": "notificationId", "value": "", "description": "Set by Notifications > List notifications." }
   ],
   "item": [
     {
@@ -1845,6 +1847,228 @@
             "header": [],
             "url": { "raw": "{{baseUrl}}/api/posts/{{votePostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{votePostId}}"] },
             "description": "Its comment and every vote are deleted with it."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "description": "Run after **Auth > Login** (alice) and **Users > Login as superadmin**. alice creates a post, the superadmin comments on it, and alice gets a `post_comment` notification. **Mark all as read** marks all of alice's notifications as read, including the seeded ones. The last request deletes the post (its comment and notification go with it).",
+      "item": [
+        {
+          "name": "Create a post (saves notePostId)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"title\": \"A post that gets a comment\",\n  \"body\": \"Used by the notification tests.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts", "host": ["{{baseUrl}}"], "path": ["api", "posts"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('notePostId', pm.response.json().post.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Superadmin comments on alice's post",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"Nice question! This creates a notification for alice.\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/posts/{{notePostId}}/comments", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{notePostId}}", "comments"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 201', () => pm.response.to.have.status(201));"] }
+            }
+          ]
+        },
+        {
+          "name": "List notifications (saves notificationId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "notifications"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" },
+                { "key": "unread", "value": "true", "disabled": true, "description": "Only unread ones." }
+              ]
+            },
+            "description": "alice's own notifications, newest first."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const res = pm.response.json();",
+                  "pm.test('paginated, with unreadCount', () => pm.expect(res).to.have.all.keys('data', 'page', 'limit', 'total', 'totalPages', 'unreadCount'));",
+                  "const n = res.data[0];",
+                  "pm.test('newest is the superadmin\\'s comment on alice\\'s post', () => {",
+                  "  pm.expect(n.type).to.eql('post_comment');",
+                  "  pm.expect(n.isRead).to.eql(false);",
+                  "  pm.expect(n.post.id).to.eql(Number(pm.collectionVariables.get('notePostId')));",
+                  "  pm.expect(n.comment.excerpt).to.include('Nice question');",
+                  "});",
+                  "pm.test('unreadCount at least 1', () => pm.expect(res.unreadCount).to.be.at.least(1));",
+                  "if (n) pm.collectionVariables.set('notificationId', n.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unread count",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications/unread-count", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "unread-count"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('a number of at least 1', () => pm.expect(pm.response.json().unreadCount).to.be.a('number').and.at.least(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark as read - someone else's (404)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications/{{notificationId}}/read", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "{{notificationId}}", "read"] },
+            "description": "The superadmin tries to mark alice's notification. It looks the same as a missing one."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] }
+            }
+          ]
+        },
+        {
+          "name": "Mark as read",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications/{{notificationId}}/read", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "{{notificationId}}", "read"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('now read', () => pm.expect(pm.response.json().notification.isRead).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark as read - unknown id (404)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications/999999999/read", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "999999999", "read"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 404', () => pm.response.to.have.status(404));"] }
+            }
+          ]
+        },
+        {
+          "name": "Mark all as read",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications/read-all", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "read-all"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('unreadCount 0', () => pm.expect(pm.response.json().unreadCount).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List unread only (empty)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications?unread=true", "host": ["{{baseUrl}}"], "path": ["api", "notifications"], "query": [{ "key": "unread", "value": "true" }] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('nothing unread', () => { const r = pm.response.json(); pm.expect(r.total).to.eql(0); pm.expect(r.unreadCount).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List notifications - no token (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/notifications", "host": ["{{baseUrl}}"], "path": ["api", "notifications"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('status 401', () => pm.response.to.have.status(401));"] }
+            }
+          ]
+        },
+        {
+          "name": "Delete the post (cleanup)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{notePostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{notePostId}}"] }
           },
           "event": [
             {
