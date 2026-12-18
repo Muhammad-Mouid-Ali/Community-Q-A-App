@@ -1,0 +1,37 @@
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Button, Flex, Layout, Menu } from 'antd';
+
+const { Header, Content } = Layout;
+
+const navItems = [
+  { key: '/', label: 'Home' },
+  { key: '/tags', label: 'Tags' },
+];
+
+export default function AppLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return (
+    <Layout style={{ minHeight: '100vh' }}>
+      <Header style={{ display: 'flex', alignItems: 'center', gap: 24, borderBottom: '1px solid #E4E7E4' }}>
+        <NavLink to="/" style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 20 }}>
+          AskHive
+        </NavLink>
+        <Menu
+          mode="horizontal"
+          items={navItems}
+          selectedKeys={[location.pathname]}
+          onClick={({ key }) => navigate(key)}
+          style={{ flex: 1, borderBottom: 'none' }}
+        />
+        <Flex gap={8}>
+          <Button type="primary" onClick={() => navigate('/posts/new')}>Ask a question</Button>
+          <Button onClick={() => navigate('/login')}>Sign in</Button>
+        </Flex>
+      </Header>
+      <Content style={{ padding: 24 }}>
+        <Outlet />
+      </Content>
+    </Layout>
+  );
+}
