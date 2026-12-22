@@ -16,6 +16,11 @@ export function AuthProvider({ children }) {
     return res.data.user;
   }
 
+  async function register(username, email, password) {
+    await api.post("/api/auth/register", { username, email, password });
+    return login(email, password);
+  }
+
   function logout() {
     localStorage.removeItem(TOKEN_KEY);
     setUser(null);
@@ -30,7 +35,14 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const value = { user, isLoggedIn: user !== null, loading, login, logout };
+  const value = {
+    user,
+    isLoggedIn: user !== null,
+    loading,
+    login,
+    logout,
+    register,
+  };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

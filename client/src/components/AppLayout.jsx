@@ -49,7 +49,13 @@ export default function AppLayout() {
               <Button onClick={logout}>Log out</Button>
             </>
           ) : (
-            <Button onClick={() => navigate("/login")}>Sign in</Button>
+            <Button
+              onClick={() =>
+                navigate("/login", { state: { from: location.pathname } })
+              }
+            >
+              Sign in
+            </Button>
           )}
         </Flex>
       </Header>
