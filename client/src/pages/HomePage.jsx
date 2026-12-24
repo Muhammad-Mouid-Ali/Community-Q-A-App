@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { Alert, Button, Card, Empty, Flex, Spin, Typography } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Empty,
+  Flex,
+  Pagination,
+  Spin,
+  Typography,
+  Select,
+} from "antd";
 import {
   BulbOutlined,
   ClockCircleOutlined,
@@ -90,10 +100,15 @@ function HomeRail({ onAsk }) {
   );
 }
 
+const PAGE_SIZE = 10;
+
 export default function HomePage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("search") || "";
+  const page = Number(searchParams.get("page")) || 1;
+  const tag = searchParams.get("tag") || "";
+  const [tags, setTags] = useState([]);
   const { isPhone, isTablet } = useScreen();
   const [posts, setPosts] = useState([]);
   const [total, setTotal] = useState(0);
@@ -101,45 +116,92 @@ export default function HomePage() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    api
+      .get("/api/tags")
+      .then((res) => setTags(res.data.tags))
+      .catch(() => setTags([])); // the filter just stays empty if this fails
+  }, []);
+
+  useEffect(() => {
     setLoading(true);
     setError(null);
     api
-      .get("/api/posts", { params: { search: search || undefined } })
+      .get("/api/posts", {
+        params: {
+          page,
+          limit: PAGE_SIZE,
+          search: search || undefined,
+          tag: tag || undefined,
+        },
+      })
       .then((res) => {
         setPosts(res.data.data);
         setTotal(res.data.total);
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [search]);
+  }, [search, tag, page]);
+
+  function changePage(newPage) {
+    const next = new URLSearchParams(searchParams); // copy, keeps ?search
+    if (newPage === 1) next.delete("page");
+    else next.set("page", newPage);
+    setSearchParams(next);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function changeTag(newTag) {
+    const next = new URLSearchParams(searchParams); // keeps ?search
+    if (newTag) next.set("tag", newTag);
+    else next.delete("tag");
+    next.delete("page"); // a new filter starts on page 1
+    setSearchParams(next);
+  }
 
   const railBelow = isPhone || isTablet;
 
   const feed = (
     <Flex vertical gap={16} style={{ flex: 1, minWidth: 0 }}>
       <div>
-        <Typography.Title
-          level={2}
-          style={{
-            margin: 0,
-            fontFamily: "Space Grotesk",
-            fontSize: isPhone ? 22 : 28,
-            letterSpacing: "-0.01em",
-          }}
-        >
-          Latest posts
-        </Typography.Title>
-        {search ? (
+        <Flex justify="space-between" align="center" gap={12} wrap>
+          <Typography.Title
+            level={2}
+            style={{
+              margin: 0,
+              fontFamily: "Space Grotesk",
+              fontSize: isPhone ? 22 : 28,
+              letterSpacing: "-0.01em",
+            }}
+          >
+            Latest posts
+          </Typography.Title>
+          <Select
+            prefix={<TagOutlined />}
+            placeholder="Filter by tag"
+            allowClear
+            showSearch
+            value={tag || undefined}
+            onChange={changeTag}
+            options={tags.map((t) => ({
+              value: t.name,
+              label: `${t.name} (${t.postCount})`,
+            }))}
+            style={{ width: isPhone ? "100%" : 220 }}
+          />
+        </Flex>
+        {search || tag ? (
           <Flex align="center" gap={8} wrap>
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-              <SearchOutlined /> {total} results for “{search}”
+              <SearchOutlined /> {total} results
+              {search && ` for “${search}”`}
+              {tag && ` tagged “${tag}”`}
             </Typography.Text>
             <Button
               size="small"
               type="link"
               onClick={() => setSearchParams({})}
             >
-              Clear search
+              Clear filters
             </Button>
           </Flex>
         ) : (
@@ -159,6 +221,18 @@ export default function HomePage() {
         <Empty description="No posts yet" />
       ) : (
         posts.map((post) => <PostCard key={post.id} post={post} />)
+      )}
+      {!loading && !error && (
+        <Pagination
+          align="center"
+          current={page}
+          pageSize={PAGE_SIZE}
+          total={total}
+          onChange={changePage}
+          showSizeChanger={false}
+          hideOnSinglePage
+          simple={isPhone}
+        />
       )}
     </Flex>
   );
