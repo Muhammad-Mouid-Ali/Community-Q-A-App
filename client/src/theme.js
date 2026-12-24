@@ -13,5 +13,15 @@ export const theme = {
     Tag: { defaultBg: '#E6F4F1', defaultColor: '#115E59' },
     Card: { paddingLG: 24 },
     Badge: { colorError: '#DC2626' },
+    // The left menu: soft-teal pill for the active page, as in the design.
+    Menu: {
+      itemSelectedBg: '#E6F4F1',
+      itemSelectedColor: '#0F766E',
+      itemHoverBg: '#EEF0EE',
+      itemBorderRadius: 10,
+      itemHeight: 42,
+      collapsedWidth: 56,
+    },
+    Segmented: { itemSelectedBg: '#FFFFFF', trackBg: '#EEF0EE', trackPadding: 4 },
   },
 };

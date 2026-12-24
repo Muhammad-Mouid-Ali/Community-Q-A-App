@@ -1,67 +1,220 @@
+import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Button, Flex, Layout, Menu, Spin, Typography } from "antd";
+import { Avatar, Button, Flex, Input, Layout, Menu, Spin } from "antd";
+import {
+  BellOutlined,
+  DownOutlined,
+  FileTextOutlined,
+  HomeOutlined,
+  LogoutOutlined,
+  PlusOutlined,
+  SafetyOutlined,
+  SearchOutlined,
+  UserOutlined,
+} from "@ant-design/icons";
 import { useAuth } from "../context/AuthContext";
+import { fileUrl } from "../api/client";
+import { useScreen } from "../hooks/useScreen";
+import Logo from "./Logo";
 
-const { Header, Content } = Layout;
-
-const navItems = [
-  { key: "/", label: "Home" },
-  { key: "/tags", label: "Tags" },
-];
+const { Header } = Layout;
 
 export default function AppLayout() {
   const { user, loading, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const { isPhone, isTablet } = useScreen();
+  // On phones the search box is hidden behind an icon; this remembers whether it is open.
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const isAdmin = user?.role === "ADMIN" || user?.role === "SUPERADMIN";
+  const goToLogin = () => navigate("/login", { state: { from: location.pathname } });
+
+  function handleSearch(e) {
+    const term = e.target.value.trim();
+    // Home reads ?search= and filters the list (wired up in the next Home step).
+    navigate(term ? `/?search=${encodeURIComponent(term)}` : "/");
+    setSearchOpen(false);
+  }
+
+  // Left menu items. Built inside the component because they depend on who is logged in.
+  const menuItems = [{ key: "/", icon: <HomeOutlined />, label: "Home" }];
+  if (user) {
+    menuItems.push(
+      { key: "/my-posts", icon: <FileTextOutlined />, label: "My posts" },
+      { key: "/notifications", icon: <BellOutlined />, label: "Notifications" },
+      { key: "/profile", icon: <UserOutlined />, label: "Profile" },
+      { type: "divider" },
+    );
+    if (isAdmin) menuItems.push({ key: "/admin/users", icon: <SafetyOutlined />, label: "Admin" });
+    menuItems.push({ key: "logout", icon: <LogoutOutlined />, label: "Log out" });
+  }
+
+  const searchBox = (
+    <Input
+      prefix={<SearchOutlined />}
+      placeholder="Search posts by title or content"
+      allowClear
+      onPressEnter={handleSearch}
+      style={{ background: "#F6F7F5" }}
+    />
+  );
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
+      {/* ---------- Header ---------- */}
       <Header
         style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 24,
+          position: "sticky",
+          top: 0,
+          zIndex: 10,
+          height: "auto",
+          lineHeight: "normal",
+          padding: isPhone ? "10px 12px" : "12px 24px",
           borderBottom: "1px solid #E4E7E4",
         }}
       >
-        <NavLink
-          to="/"
-          style={{ fontFamily: "Space Grotesk", fontWeight: 700, fontSize: 20 }}
-        >
-          AskHive
-        </NavLink>
-        <Menu
-          mode="horizontal"
-          items={navItems}
-          selectedKeys={[location.pathname]}
-          onClick={({ key }) => navigate(key)}
-          style={{ flex: 1, borderBottom: "none" }}
-        />
-        <Flex gap={8} align="center">
-          <Button type="primary" onClick={() => navigate("/posts/new")}>
-            Ask a question
-          </Button>
-          {loading ? (
-            <Spin size="small" />
-          ) : user ? (
-            <>
-              <Typography.Text strong>{user.username}</Typography.Text>
-              <Button onClick={logout}>Log out</Button>
-            </>
-          ) : (
-            <Button
-              onClick={() =>
-                navigate("/login", { state: { from: location.pathname } })
-              }
-            >
-              Sign in
-            </Button>
-          )}
+        <Flex align="center" gap={isPhone ? 8 : 20} style={{ maxWidth: 1320, margin: "0 auto" }}>
+          <NavLink to="/" aria-label="AskHive home" style={{ flexShrink: 0 }}>
+            <Logo />
+          </NavLink>
+
+          {!isPhone && <div style={{ flex: 1, maxWidth: 560 }}>{searchBox}</div>}
+
+          <Flex align="center" gap={10} style={{ marginLeft: "auto" }}>
+            {isPhone && (
+              <Button icon={<SearchOutlined />} aria-label="Search" onClick={() => setSearchOpen(!searchOpen)} />
+            )}
+            {loading ? (
+              <Spin size="small" />
+            ) : user ? (
+              <>
+                {!isPhone && (
+                  <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate("/posts/new")}>
+                    Ask question
+                  </Button>
+                )}
+                <Button icon={<BellOutlined />} aria-label="Notifications" onClick={() => navigate("/notifications")} />
+                {/* Account pill: avatar, name (laptop only) and a chevron */}
+                <NavLink
+                  to="/profile"
+                  aria-label="Your account"
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    height: 40,
+                    padding: isPhone ? 3 : "0 10px 0 4px",
+                    border: "1px solid #E4E7E4",
+                    borderRadius: 999,
+                    color: "#18201D",
+                  }}
+                >
+                  <Avatar
+                    size={32}
+                    src={user.avatarUrl ? fileUrl(user.avatarUrl) : undefined}
+                    style={{ background: "#FEF3C7", color: "#92400E", fontSize: 12, fontWeight: 600, flexShrink: 0 }}
+                  >
+                    {user.username[0].toUpperCase()}
+                  </Avatar>
+                  {!isPhone && !isTablet && <span style={{ fontWeight: 600 }}>{user.username}</span>}
+                  {!isPhone && <DownOutlined style={{ fontSize: 11, color: "#5B6661" }} />}
+                </NavLink>
+              </>
+            ) : (
+              <>
+                <Button onClick={goToLogin}>Sign in</Button>
+                {!isPhone && (
+                  <Button type="primary" onClick={() => navigate("/register")}>
+                    Sign up
+                  </Button>
+                )}
+              </>
+            )}
+          </Flex>
         </Flex>
+        {/* Phone: the search box opens as a row under the header */}
+        {isPhone && searchOpen && <div style={{ paddingTop: 10 }}>{searchBox}</div>}
       </Header>
-      <Content style={{ padding: 24 }}>
-        <Outlet />
-      </Content>
+
+      {/* ---------- Body: left menu + page ---------- */}
+      <Flex
+        gap={isPhone ? 16 : 24}
+        align="flex-start"
+        style={{
+          flex: 1,
+          width: "100%",
+          maxWidth: 1320,
+          margin: "0 auto",
+          padding: isPhone ? "16px 12px 24px" : 24,
+        }}
+      >
+        {/* Laptop: full menu (220px). Tablet: icons only. Phone: no menu, the bottom bar replaces it. */}
+        {!isPhone && (
+          <nav style={{ width: isTablet ? 56 : 220, flexShrink: 0, position: "sticky", top: 88 }}>
+            <Menu
+              mode="inline"
+              inlineCollapsed={isTablet}
+              items={menuItems}
+              selectedKeys={[location.pathname]}
+              onClick={({ key }) => (key === "logout" ? logout() : navigate(key))}
+              style={{ background: "transparent", borderInlineEnd: "none" }}
+            />
+          </nav>
+        )}
+        <main style={{ flex: 1, minWidth: 0 }}>
+          <Outlet />
+        </main>
+      </Flex>
+
+      {/* ---------- Phone bottom tab bar ---------- */}
+      {isPhone && (
+        <nav
+          aria-label="Mobile navigation"
+          style={{
+            position: "sticky",
+            bottom: 0,
+            zIndex: 10,
+            background: "#fff",
+            borderTop: "1px solid #E4E7E4",
+            padding: "6px 8px 10px",
+            display: "flex",
+            justifyContent: "space-around",
+            alignItems: "center",
+          }}
+        >
+          <NavLink to="/" end className={({ isActive }) => (isActive ? "tab-link active" : "tab-link")}>
+            <HomeOutlined />
+            Home
+          </NavLink>
+          <NavLink to="/notifications" className={({ isActive }) => (isActive ? "tab-link active" : "tab-link")}>
+            <BellOutlined />
+            Alerts
+          </NavLink>
+          <Button
+            type="primary"
+            icon={<PlusOutlined style={{ fontSize: 22 }} />}
+            aria-label="Ask a question"
+            onClick={() => navigate("/posts/new")}
+            style={{ width: 50, height: 50, borderRadius: 16, boxShadow: "0 6px 16px rgba(15,118,110,.3)" }}
+          />
+          <NavLink to="/my-posts" className={({ isActive }) => (isActive ? "tab-link active" : "tab-link")}>
+            <FileTextOutlined />
+            My posts
+          </NavLink>
+          {user ? (
+            <NavLink to="/profile" className={({ isActive }) => (isActive ? "tab-link active" : "tab-link")}>
+              <UserOutlined />
+              Profile
+            </NavLink>
+          ) : (
+            <a className="tab-link" onClick={goToLogin} role="button">
+              <UserOutlined />
+              Sign in
+            </a>
+          )}
+        </nav>
+      )}
     </Layout>
   );
 }

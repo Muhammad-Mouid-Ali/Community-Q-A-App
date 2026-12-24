@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router";
-import { Alert, Button, Card, Form, Input, Typography } from "antd";
+import { Alert, Button, Flex, Form, Input, Typography } from "antd";
+import { LockOutlined, MailOutlined, SafetyOutlined, UserOutlined } from "@ant-design/icons";
 import { useAuth } from "../context/AuthContext";
 import { errorMessage } from "../api/client";
 
@@ -35,18 +36,21 @@ export default function RegisterPage() {
       setSubmitting(false);
     }
   }
+
   return (
-    <Card style={{ maxWidth: 400, margin: "40px auto" }}>
-      <Typography.Title level={3}>Create an account</Typography.Title>
-      {error && (
-        <Alert type="error" title={error} style={{ marginBottom: 16 }} />
-      )}
-      <Form
-        form={form}
-        layout="vertical"
-        onFinish={handleFinish}
-        requiredMark={false}
-      >
+    <Flex vertical gap={22}>
+      <div>
+        <Typography.Title level={2} style={{ margin: 0, fontFamily: "Space Grotesk", fontSize: 28 }}>
+          Join AskHive
+        </Typography.Title>
+        <Typography.Text type="secondary" style={{ fontSize: 15 }}>
+          It takes less than a minute.
+        </Typography.Text>
+      </div>
+
+      {error && <Alert type="error" title={error} />}
+
+      <Form form={form} layout="vertical" onFinish={handleFinish} requiredMark={false} size="large">
         <Form.Item
           label="Username"
           name="username"
@@ -58,7 +62,7 @@ export default function RegisterPage() {
             },
           ]}
         >
-          <Input />
+          <Input prefix={<UserOutlined />} placeholder="e.g. mouid_ali" />
         </Form.Item>
         <Form.Item
           label="Email"
@@ -68,7 +72,7 @@ export default function RegisterPage() {
             { type: "email", message: "That email doesn’t look right" },
           ]}
         >
-          <Input />
+          <Input prefix={<MailOutlined />} placeholder="you@example.com" />
         </Form.Item>
         <Form.Item
           label="Password"
@@ -82,11 +86,12 @@ export default function RegisterPage() {
             },
           ]}
         >
-          <Input.Password />
+          <Input.Password prefix={<LockOutlined />} placeholder="At least 8 characters" />
         </Form.Item>
         <Form.Item
           label="Confirm password"
           name="confirm"
+          dependencies={["password"]}
           rules={[
             { required: true, message: "Please re-enter your password" },
             ({ getFieldValue }) => ({
@@ -97,20 +102,25 @@ export default function RegisterPage() {
               },
             }),
           ]}
-          dependencies={["password"]}
         >
-          <Input.Password />
+          <Input.Password prefix={<LockOutlined />} placeholder="Repeat your password" />
         </Form.Item>
-        <Button type="primary" htmlType="submit" block loading={submitting}>
+        <Button type="primary" htmlType="submit" block loading={submitting} style={{ height: 46 }}>
           Create account
         </Button>
       </Form>
-      <Typography.Paragraph style={{ marginTop: 16 }}>
-        Already have an account?{" "}
-        <NavLink to="/login" state={{ from }}>
-          Sign in
-        </NavLink>
-      </Typography.Paragraph>
-    </Card>
+
+      <Flex vertical gap={8} align="center">
+        <Typography.Text type="secondary">
+          Already have an account?{" "}
+          <NavLink to="/login" state={{ from }} style={{ fontWeight: 600 }}>
+            Sign in
+          </NavLink>
+        </Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          <SafetyOutlined /> New accounts start with the user role.
+        </Typography.Text>
+      </Flex>
+    </Flex>
   );
 }

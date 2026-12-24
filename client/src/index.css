@@ -1,6 +1,34 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 *, *::before, *::after { box-sizing: border-box; }
 body {
   margin: 0;
   font-family: Inter, system-ui, sans-serif;
+}
+
+/* Post card: the title turns teal while the card is hovered.
+   Inline styles can't express :hover, so this lives in CSS. !important beats antD's own title colour. */
+.post-card:hover .post-title { color: #0F766E !important; }
+.post-title { transition: color 0.15s; }
+
+/* Phone bottom tab bar items */
+.tab-link {
+  flex: 1;
+  max-width: 76px;
+  height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #5B6661;
+}
+.tab-link .anticon { font-size: 20px; }
+.tab-link.active { color: #0F766E; font-weight: 600; }
+
+/* Brand panel on the sign-in page: a faint hexagon pattern behind the text. */
+.auth-brand {
+  background-color: #0F766E;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48'%3E%3Cpath d='M14 2l12 7v14l-12 7-12-7V9z' fill='none' stroke='%2314958B' stroke-width='1.5'/%3E%3C/svg%3E");
 }
