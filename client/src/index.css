@@ -32,3 +32,12 @@ body {
   background-color: #0F766E;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48'%3E%3Cpath d='M14 2l12 7v14l-12 7-12-7V9z' fill='none' stroke='%2314958B' stroke-width='1.5'/%3E%3C/svg%3E");
 }
+
+/* Post bodies rendered from Markdown (PostPage) */
+.markdown { font-size: 16px; line-height: 1.75; color: #24302B; overflow-wrap: anywhere; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown code { font: 13px "JetBrains Mono", monospace; background: #F1F3F1; border-radius: 4px; padding: 2px 5px; }
+.markdown pre { background: #10201C; color: #E6F4F1; padding: 16px 18px; border-radius: 10px; overflow-x: auto; }
+.markdown pre code { background: none; padding: 0; color: inherit; }
+.markdown-small { font-size: 15px; line-height: 1.65; }

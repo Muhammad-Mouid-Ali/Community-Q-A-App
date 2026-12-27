@@ -1,8 +1,6 @@
 import { NavLink, useNavigate } from "react-router";
 import { Avatar, Button, Card, Divider, Flex, Tag, Typography } from "antd";
 import {
-  ArrowDownOutlined,
-  ArrowUpOutlined,
   ClockCircleOutlined,
   MessageOutlined,
   RightOutlined,
@@ -11,6 +9,7 @@ import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import { fileUrl } from "../api/client";
 import { useScreen } from "../hooks/useScreen";
+import VoteControl from "./VoteControl";
 
 // Lets dayjs print relative times like "2 hours ago".
 dayjs.extend(relativeTime);
@@ -94,28 +93,7 @@ export default function PostCard({ post }) {
 
           {/* Action bar: vote pill, comments, Read post */}
           <Flex wrap align="center" gap={8}>
-            {/* Shows the score and highlights my vote. Clicking is wired up in Lesson 6. */}
-            <Flex align="center" style={{ border: "1px solid #D9DEDA", borderRadius: 999, padding: 2 }}>
-              <Button
-                type="text"
-                shape="circle"
-                size="small"
-                icon={<ArrowUpOutlined />}
-                aria-label="Upvote"
-                style={{ color: post.myVote === 1 ? "#0F766E" : undefined }}
-              />
-              <Typography.Text strong style={{ minWidth: 22, textAlign: "center", fontSize: 13 }}>
-                {post.score}
-              </Typography.Text>
-              <Button
-                type="text"
-                shape="circle"
-                size="small"
-                icon={<ArrowDownOutlined />}
-                aria-label="Downvote"
-                style={{ color: post.myVote === -1 ? "#DC2626" : undefined }}
-              />
-            </Flex>
+            <VoteControl url={`/api/posts/${post.id}/vote`} score={post.score} myVote={post.myVote} />
 
             <Button shape="round" size="small" icon={<MessageOutlined />} onClick={() => navigate(postUrl)} style={{ height: 32 }}>
               {commentLabel}

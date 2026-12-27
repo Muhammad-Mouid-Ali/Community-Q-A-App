@@ -8,6 +8,7 @@ import RegisterPage from "./pages/RegisterPage";
 import GuestRoute from "./components/GuestRoute";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AskPage from "./pages/AskPage";
+import PostPage from "./pages/PostPage";
 
 export const router = createBrowserRouter([
   // Sign in / Create account have their own full-screen layout (no header or menu).
@@ -29,6 +30,8 @@ export const router = createBrowserRouter([
     element: <AppLayout />,
     children: [
       { index: true, element: <HomePage /> },
+      // :id is a URL parameter: /posts/7 gives id = "7". The exact "posts/new" below still wins for /posts/new.
+      { path: "posts/:id", element: <PostPage /> },
       {
         element: <ProtectedRoute />,
         children: [{ path: "posts/new", element: <AskPage /> }],
