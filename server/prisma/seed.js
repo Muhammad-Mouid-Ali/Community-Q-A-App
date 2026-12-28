@@ -1,4 +1,4 @@
-// Seeds the superadmin (always) and sample data (development only, once).
+// Seeds the superadmin (always) and sample data (once).
 // Run with: npx prisma db seed
 // Safe to re-run: the superadmin is upserted, and sample data is skipped if posts exist.
 
@@ -36,8 +36,9 @@ async function seedSuperadmin() {
 }
 
 async function seedSampleData() {
-  if (process.env.NODE_ENV === 'production') {
-    console.log('NODE_ENV=production: skipping sample data.');
+  // On the live server the sample data is optional: it is added only if its password is set there.
+  if (process.env.NODE_ENV === 'production' && !process.env.SEED_SAMPLE_PASSWORD) {
+    console.log('SEED_SAMPLE_PASSWORD is not set: skipping sample data.');
     return;
   }
   if ((await prisma.post.count()) > 0) {

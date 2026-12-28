@@ -5,7 +5,7 @@ const cors = require('cors');
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./config/swagger');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
-const { UPLOAD_ROOT } = require('./middleware/upload');
+const { UPLOAD_ROOT, usesBucket, sendFromBucket } = require('./utils/imageStorage');
 const authRoutes = require('./routes/auth.routes');
 const usersRoutes = require('./routes/users.routes');
 const postsRoutes = require('./routes/posts.routes');
@@ -15,14 +15,20 @@ const notificationsRoutes = require('./routes/notifications.routes');
 
 const app = express();
 
+// The live server sits behind Railway's proxy, so take the visitor's address from the proxy's header.
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+
 app.use(cors());
 app.use(express.json());
 
 // Uploaded images (avatars, post covers) at /uploads/<folder>/<file>.
 // nosniff stops browsers from treating a file as anything other than its declared image type.
-app.use('/uploads', express.static(UPLOAD_ROOT, {
-  setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
-}));
+app.use('/uploads', (req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  next();
+});
+if (usesBucket) app.get('/uploads/:folder/:name', sendFromBucket);
+else app.use('/uploads', express.static(UPLOAD_ROOT));
 
 // API docs: interactive UI at /api-docs, raw OpenAPI JSON at /api-docs.json (importable into Postman)
 app.get('/api-docs.json', (req, res) => res.json(swaggerSpec));

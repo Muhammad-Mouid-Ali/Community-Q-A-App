@@ -126,6 +126,39 @@ The client (`client/`) is a single-page React app built with Vite, Ant Design 6 
 
 **Sessions:** if the token expires or becomes invalid, the app signs you out and asks you to sign in again. If the server is just unreachable you stay signed in. A role change (promote or demote) shows up within 30 seconds, without a reload.
 
+## Deployment
+
+The website (`client/`) runs on **Vercel**. The API (`server/`), the PostgreSQL database and the uploaded images are on **Railway**. Both have a free plan, and local development doesn't change.
+
+### 1. API, database and images on Railway
+
+1. On [railway.com/new](https://railway.com/new) choose **Deploy from GitHub repo** and pick this repository. The first build may fail, because the next steps aren't done yet.
+2. In the same project choose **Create > Database > Add PostgreSQL**, then **Create > Bucket**.
+3. Open the API service. In **Settings**, set **Root Directory** to `/server` and the **Pre-deploy Command** to `npm run db:deploy`. It creates the tables, the superadmin and the sample data before each new version starts, and is safe to repeat.
+4. In the service's **Variables**, add:
+
+   | Variable | Value |
+   |---|---|
+   | `NODE_ENV` | `production` |
+   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
+   | `JWT_SECRET` | A new random string, not the local one |
+   | `JWT_EXPIRES_IN` | `7d` |
+   | `SUPERADMIN_EMAIL`, `SUPERADMIN_USERNAME`, `SUPERADMIN_PASSWORD` | The live superadmin account (password 12+ characters) |
+   | `SEED_SAMPLE_PASSWORD` | Optional. Set a strong password to get the sample users and posts; leave it out for an empty site |
+   | `BUCKET`, `ENDPOINT`, `REGION`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` | `${{Bucket.BUCKET}}`, `${{Bucket.ENDPOINT}}`, `${{Bucket.REGION}}`, `${{Bucket.ACCESS_KEY_ID}}`, `${{Bucket.SECRET_ACCESS_KEY}}` |
+
+   `Postgres` and `Bucket` are the names shown on Railway's canvas; change them here if yours differ. Railway sets `PORT` itself.
+5. Click **Deploy**. When it has finished, go to **Settings > Networking** and click **Generate Domain**. `https://<your-api-domain>/health` should answer `"status": "ok"`.
+
+### 2. Website on Vercel
+
+1. On [vercel.com/new](https://vercel.com/new) import this repository and set **Root Directory** to `client` (framework: Vite).
+2. Add the variable `VITE_API_URL` = `https://<your-api-domain>` (no trailing slash) and deploy.
+
+`client/vercel.json` sends every address to `index.html`, so refreshing a page such as `/posts/5` works. If you change `VITE_API_URL`, redeploy, because Vite builds it into the site.
+
+After that, every push to `main` updates both. On Railway's free plan the API sleeps when nobody uses it, so the first request after a break is slower.
+
 ## API
 
 All endpoints return JSON. Errors look like `{ "error": { "message": "...", "details": { "field": "..." } } }` (`details` only for per-field problems). The full, always-current reference is the Swagger UI at <http://localhost:5000/api-docs>.
@@ -181,6 +214,7 @@ Rules: title 5-200 characters, body required (Markdown, up to 50,000 characters)
 - **JPEG, PNG or WebP**, up to **2 MB**. The server checks the file's first bytes too, so a renamed text file is rejected.
 - Errors: wrong type `400`, too large `413`, no file `400`, someone else's post `403`, no token `401`.
 - Files are saved in `server/uploads/avatars/` and `server/uploads/covers/` (gitignored) with random names, and served at `http://localhost:5000/uploads/...`. The stored URL is relative, e.g. `/uploads/avatars/1734512345-ab12cd34ef56ab78.png`, so the client puts the API address in front.
+- On the live server the images are kept in a Railway storage bucket instead (`server/src/utils/imageStorage.js` picks the place). The URLs look the same.
 - Uploading a new image deletes the old file, and deleting a post deletes its cover file.
 
 ### Tags
