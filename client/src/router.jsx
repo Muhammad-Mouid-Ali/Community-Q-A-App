@@ -9,6 +9,7 @@ import GuestRoute from "./components/GuestRoute";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AskPage from "./pages/AskPage";
 import PostPage from "./pages/PostPage";
+import EditPostPage from "./pages/EditPostPage";
 
 export const router = createBrowserRouter([
   // Sign in / Create account have their own full-screen layout (no header or menu).
@@ -34,7 +35,10 @@ export const router = createBrowserRouter([
       { path: "posts/:id", element: <PostPage /> },
       {
         element: <ProtectedRoute />,
-        children: [{ path: "posts/new", element: <AskPage /> }],
+        children: [
+          { path: "posts/new", element: <AskPage /> },
+          { path: "posts/:id/edit", element: <EditPostPage /> },
+        ],
       },
       { path: "*", element: <NotFoundPage /> },
     ],
