@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Avatar, Button, Flex, Input, Layout, Menu, Spin } from "antd";
+import { Avatar, Badge, Button, Flex, Input, Layout, Menu, Spin } from "antd";
 import {
   BellOutlined,
   DownOutlined,
@@ -15,6 +15,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { fileUrl } from "../api/client";
 import { useScreen } from "../hooks/useScreen";
+import { useNotifications } from "../context/NotificationsContext";
 import Logo from "./Logo";
 
 const { Header } = Layout;
@@ -24,6 +25,7 @@ export default function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { isPhone, isTablet } = useScreen();
+  const { unreadCount } = useNotifications();
   // On phones the search box is hidden behind an icon; this remembers whether it is open.
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -42,7 +44,23 @@ export default function AppLayout() {
   if (user) {
     menuItems.push(
       { key: "/my-posts", icon: <FileTextOutlined />, label: "My posts" },
-      { key: "/notifications", icon: <BellOutlined />, label: "Notifications" },
+      {
+        key: "/notifications",
+        // Tablet shows icons only, so the count sits on the icon there; laptop shows it after the label.
+        icon: isTablet ? (
+          <Badge count={unreadCount} size="small" offset={[4, -2]}>
+            <BellOutlined />
+          </Badge>
+        ) : (
+          <BellOutlined />
+        ),
+        label: (
+          <Flex justify="space-between" align="center">
+            Notifications
+            <Badge count={unreadCount} overflowCount={99} />
+          </Flex>
+        ),
+      },
       { key: "/profile", icon: <UserOutlined />, label: "Profile" },
       { type: "divider" },
     );
@@ -94,7 +112,14 @@ export default function AppLayout() {
                     Ask question
                   </Button>
                 )}
-                <Button icon={<BellOutlined />} aria-label="Notifications" onClick={() => navigate("/notifications")} />
+                {/* Red count on the bell; Badge hides itself when the count is 0 */}
+                <Badge count={unreadCount} size="small" overflowCount={99}>
+                  <Button
+                    icon={<BellOutlined />}
+                    aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+                    onClick={() => navigate("/notifications")}
+                  />
+                </Badge>
                 {/* Account pill: avatar, name (laptop only) and a chevron */}
                 <NavLink
                   to="/profile"
@@ -188,7 +213,9 @@ export default function AppLayout() {
             Home
           </NavLink>
           <NavLink to="/notifications" className={({ isActive }) => (isActive ? "tab-link active" : "tab-link")}>
-            <BellOutlined />
+            <Badge count={unreadCount} size="small" offset={[2, 0]}>
+              <BellOutlined style={{ color: "inherit" }} />
+            </Badge>
             Alerts
           </NavLink>
           <Button

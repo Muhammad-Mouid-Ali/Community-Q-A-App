@@ -42,6 +42,7 @@ export function AuthProvider({ children }) {
     login,
     logout,
     register,
+    setUser, // lets the Profile page show a new username or avatar everywhere at once
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

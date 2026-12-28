@@ -50,7 +50,7 @@ function tagLinks(names) {
   }));
 }
 
-// GET /api/posts?page=&limit=&tag=&search=   (public)
+// GET /api/posts?page=&limit=&tag=&search=&author=   (public)
 async function listPosts(req, res) {
   const where = {};
 
@@ -75,6 +75,11 @@ async function listPosts(req, res) {
   // An unknown tag simply gives an empty list.
   const tag = typeof req.query.tag === 'string' ? req.query.tag.trim().toLowerCase() : '';
   if (tag) where.tags = { some: { tag: { name: tag } } };
+
+  // ?author=mouid keeps only that user's posts (usernames are stored lowercase).
+  // An unknown username simply gives an empty list.
+  const author = typeof req.query.author === 'string' ? req.query.author.trim().toLowerCase() : '';
+  if (author) where.author = { username: author };
 
   // paginate passes `where` to both findMany and count, so total respects the filter.
   const result = await paginate(prisma.post, req.query, {

@@ -10,6 +10,9 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import AskPage from "./pages/AskPage";
 import PostPage from "./pages/PostPage";
 import EditPostPage from "./pages/EditPostPage";
+import NotificationsPage from "./pages/NotificationsPage";
+import ProfilePage from "./pages/ProfilePage";
+import MyPostsPage from "./pages/MyPostsPage";
 
 export const router = createBrowserRouter([
   // Sign in / Create account have their own full-screen layout (no header or menu).
@@ -38,6 +41,9 @@ export const router = createBrowserRouter([
         children: [
           { path: "posts/new", element: <AskPage /> },
           { path: "posts/:id/edit", element: <EditPostPage /> },
+          { path: "notifications", element: <NotificationsPage /> },
+          { path: "profile", element: <ProfilePage /> },
+          { path: "my-posts", element: <MyPostsPage /> },
         ],
       },
       { path: "*", element: <NotFoundPage /> },
