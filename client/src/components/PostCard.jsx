@@ -10,6 +10,7 @@ import relativeTime from "dayjs/plugin/relativeTime";
 import { fileUrl } from "../api/client";
 import { useScreen } from "../hooks/useScreen";
 import VoteControl from "./VoteControl";
+import { markdownToText } from "../utils/markdownText";
 
 // Lets dayjs print relative times like "2 hours ago".
 dayjs.extend(relativeTime);
@@ -78,7 +79,7 @@ export default function PostCard({ post }) {
           </NavLink>
 
           <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ margin: 0 }}>
-            {post.body}
+            {markdownToText(post.body)}
           </Typography.Paragraph>
 
           <Flex wrap gap={6}>

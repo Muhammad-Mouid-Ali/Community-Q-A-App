@@ -23,11 +23,9 @@ export default function CoverPicker({ value, onChange, canRemoveSaved = true }) 
   // when the file changes or the form closes (and React's StrictMode double run stays correct).
   const [objectUrl, setObjectUrl] = useState(null);
   useEffect(() => {
-    if (!isFile) {
-      setObjectUrl(null);
-      return;
-    }
+    if (!isFile) return; // a saved cover (a path) or nothing: previewUrl below ignores objectUrl
     const url = URL.createObjectURL(value);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the preview address comes from the browser (an outside system), so it is set here
     setObjectUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [value, isFile]);

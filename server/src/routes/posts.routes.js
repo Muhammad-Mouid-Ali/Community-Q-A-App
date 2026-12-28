@@ -9,7 +9,7 @@ const { validateVote } = require('../utils/voteValidators');
 const { votePost } = require('../controllers/votes.controller');
 const { uploadImage } = require('../middleware/upload');
 const {
-  listPosts, getPost, createPost, updatePost, deletePost, requirePostOwner, uploadCover,
+  listPosts, getPost, createPost, updatePost, deletePost, requirePostEditor, uploadCover,
 } = require('../controllers/posts.controller');
 
 const router = express.Router();
@@ -139,7 +139,7 @@ router.post('/', authenticate, createPostLimiter, validate(validateCreatePost), 
  *       403: { $ref: '#/components/responses/Forbidden' }
  *       404: { description: No post with that id., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
  *   delete:
- *     summary: Delete a post (author, admin or superadmin)
+ *     summary: Delete a post (author or superadmin)
  *     description: Also deletes the post's comments, votes, tag links and notifications.
  *     tags: [Posts]
  *     responses:
@@ -156,7 +156,7 @@ router.delete('/:id', authenticate, deletePost);
  * @openapi
  * /api/posts/{id}/cover:
  *   post:
- *     summary: Upload or replace a post's cover image (author only)
+ *     summary: Upload or replace a post's cover image (author or superadmin)
  *     description: |
  *       Send `multipart/form-data` with the image in the field **image**. JPEG, PNG or WebP, up to 2 MB.
  *       The old cover file is deleted. The image is then served at the post's `coverImageUrl`
@@ -188,8 +188,8 @@ router.delete('/:id', authenticate, deletePost);
  *       404: { description: No post with that id., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
  *       413: { description: The image is larger than 2 MB., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
  */
-// Owner check first, so a non-owner's file is never saved.
-router.post('/:id/cover', authenticate, requirePostOwner, uploadImage('covers'), uploadCover);
+// Permission check first, so a file from someone who may not edit the post is never saved.
+router.post('/:id/cover', authenticate, requirePostEditor, uploadImage('covers'), uploadCover);
 
 /**
  * @openapi

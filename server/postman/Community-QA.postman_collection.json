@@ -49,7 +49,7 @@
     { "key": "voteCommentId", "value": "", "description": "Set by Votes > Add a comment to vote on." },
     { "key": "notePostId", "value": "", "description": "Set by Notifications > Create a post (alice's)." },
     { "key": "notificationId", "value": "", "description": "Set by Notifications > List notifications." },
-    { "key": "permPostId", "value": "", "description": "Set by Permissions > Setup (alice's post that admin deletes)." },
+    { "key": "permPostId", "value": "", "description": "Set by Permissions > Setup (alice's post 1: admin is refused, the superadmin deletes it)." },
     { "key": "permPost2Id", "value": "", "description": "Set by Permissions > Setup (alice's post that the superadmin deletes)." },
     { "key": "permCommentId", "value": "", "description": "Set by Permissions > Setup (alice's comment that admin deletes)." },
     { "key": "permComment2Id", "value": "", "description": "Set by Permissions > Setup (alice's comment that the superadmin deletes)." },
@@ -1053,6 +1053,68 @@
                 "exec": [
                   "pm.test('status 200', () => pm.response.to.have.status(200));",
                   "pm.test('no posts, total 0', () => { const b = pm.response.json(); pm.expect(b.data).to.eql([]); pm.expect(b.total).to.eql(0); pm.expect(b.totalPages).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List posts by author",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts?author=Alice&page=1&limit=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "posts"],
+              "query": [
+                { "key": "author", "value": "Alice" },
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "50" }
+              ]
+            },
+            "description": "?author= keeps only that user's posts (the frontend's My posts page). The username is matched ignoring case, so Alice finds alice."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('every post is by alice', () => body.data.forEach((p) => pm.expect(p.author.username).to.eql('alice')));",
+                  "pm.test('includes the post just created', () => pm.expect(body.data.map((p) => p.id)).to.include(Number(pm.collectionVariables.get('postId'))));",
+                  "pm.test('total counts only her posts', () => pm.expect(body.total).to.be.at.least(body.data.length));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List posts by unknown author (empty)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts?author=nobody-here",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "posts"],
+              "query": [{ "key": "author", "value": "nobody-here" }]
+            },
+            "description": "An author with no posts (or no account) gives an empty page, not an error."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('no posts', () => { pm.expect(body.data).to.have.length(0); pm.expect(body.total).to.eql(0); });"
                 ]
               }
             }
@@ -2424,15 +2486,16 @@
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
         },
         {
-          "name": "Change alice's cover - superadmin (403)",
+          "name": "Change alice's cover - superadmin (allowed, 400 no file)",
           "request": {
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
             "method": "POST", "header": [],
-            "body": { "mode": "formdata", "formdata": [{ "key": "note", "value": "The owner check runs before the upload, so no file is needed.", "type": "text" }] },
+            "body": { "mode": "formdata", "formdata": [{ "key": "note", "value": "No file on purpose: this only tests the permission check.", "type": "text" }] },
             "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}/cover", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}", "cover"] },
-            "description": "The cover image is the author's only, even for the superadmin."
+            "description": "The superadmin may change any post's cover (like editing any post). No file is sent, so the upload step answers 400, which shows the permission check was passed."
           },
-          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 400 (permission passed, no file)', () => pm.response.to.have.status(400));",
+            "pm.test('says no image was sent', () => pm.expect(pm.response.json().error.message).to.match(/No image/));"] } }]
         },
         {
           "name": "Delete alice's comment - user (403)",
@@ -2499,16 +2562,26 @@
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403', () => pm.response.to.have.status(403));"] } }]
         },
         {
-          "name": "Delete alice's post - admin (204)",
+          "name": "Delete alice's post - admin (403)",
           "request": {
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
             "method": "DELETE", "header": [],
             "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}"] }
           },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 403 (admins delete only their own posts)', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "Delete alice's post 1 - superadmin (204)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
+            "method": "DELETE", "header": [],
+            "url": { "raw": "{{baseUrl}}/api/posts/{{permPostId}}", "host": ["{{baseUrl}}"], "path": ["api", "posts", "{{permPostId}}"] },
+            "description": "The superadmin can delete any post."
+          },
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status 204', () => pm.response.to.have.status(204));"] } }]
         },
         {
-          "name": "Delete alice's post - superadmin (204)",
+          "name": "Delete alice's post 2 - superadmin (204)",
           "request": {
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{superadminToken}}", "type": "string" }] },
             "method": "DELETE", "header": [],

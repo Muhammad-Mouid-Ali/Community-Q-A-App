@@ -142,13 +142,14 @@ async function updatePost(req, res) {
   res.json({ post: await loadPost(id, req.user.id) });
 }
 
-// DELETE /api/posts/:id   (owner, admin or superadmin)
+// DELETE /api/posts/:id   (owner or superadmin)
+// Role table: users and admins delete their own posts only; the superadmin any post.
+// (Admins can still delete any comment, see comments.controller.js.)
 async function deletePost(req, res) {
   const id = parseId(req.params.id, 'Post');
   const { authorId, coverImageUrl } = await findPostOwner(id);
-  const isModerator = req.user.role === 'ADMIN' || req.user.role === 'SUPERADMIN';
-  if (authorId !== req.user.id && !isModerator) {
-    throw new HttpError(403, 'Only the author, an admin or the superadmin can delete this post.');
+  if (authorId !== req.user.id && req.user.role !== 'SUPERADMIN') {
+    throw new HttpError(403, 'Only the author or the superadmin can delete this post.');
   }
 
   // The database cascades the delete to the post's comments, votes, post_tags and notifications.
@@ -158,19 +159,20 @@ async function deletePost(req, res) {
   res.status(204).end();
 }
 
-// Middleware for POST /api/posts/:id/cover: only the post's author may continue.
+// Middleware for POST /api/posts/:id/cover: the cover is part of editing a post, so the
+// same people may change it: the post's author or the superadmin.
 // It runs BEFORE the upload, so nobody else's file is ever written to disk.
-async function requirePostOwner(req, res, next) {
+async function requirePostEditor(req, res, next) {
   const id = parseId(req.params.id, 'Post');
   const post = await findPostOwner(id);
-  if (post.authorId !== req.user.id) {
-    throw new HttpError(403, 'Only the author can change this post\'s cover image.');
+  if (post.authorId !== req.user.id && req.user.role !== 'SUPERADMIN') {
+    throw new HttpError(403, 'Only the author or the superadmin can change this post\'s cover image.');
   }
   req.post = { id, ...post };
   next();
 }
 
-// POST /api/posts/:id/cover   (author only; multipart field "image")
+// POST /api/posts/:id/cover   (author or superadmin; multipart field "image")
 async function uploadCover(req, res) {
   const { id, coverImageUrl: oldUrl } = req.post;
   try {
@@ -183,4 +185,4 @@ async function uploadCover(req, res) {
   res.json({ post: await loadPost(id, req.user.id) });
 }
 
-module.exports = { listPosts, getPost, createPost, updatePost, deletePost, requirePostOwner, uploadCover };
+module.exports = { listPosts, getPost, createPost, updatePost, deletePost, requirePostEditor, uploadCover };

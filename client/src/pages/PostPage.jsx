@@ -13,7 +13,7 @@ import {
   TagOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import Markdown from "react-markdown";
+import MarkdownView from "../components/MarkdownView";
 import dayjs from "dayjs";
 import api, { errorMessage, fileUrl } from "../api/client";
 import { useScreen } from "../hooks/useScreen";
@@ -87,6 +87,7 @@ export default function PostPage() {
   // Load the post. [id] makes it reload when you go from one post to another,
   // because React keeps the same PostPage component and only the URL changes.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show the spinner again each time a new request starts
     setLoading(true);
     setError(null);
     setNotFound(false);
@@ -98,7 +99,7 @@ export default function PostPage() {
         else setError(errorMessage(err));
       })
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, user?.id]); // reload after login/logout so your vote shows
 
   // Early returns: each special state gets its own screen, so below this point `post` always exists.
   if (loading) {
@@ -131,11 +132,11 @@ export default function PostPage() {
       direction={isPhone ? "row" : "column"}
     />
   );
-  // Same rules as the server: the author or the superadmin may edit;
-  // the author, an admin or the superadmin may delete.
+  // Same rules as the server (the role table): only the author or the superadmin
+  // may edit or delete a post. Admins can delete comments, not other people's posts.
   const isMine = user?.id === post.author.id;
   const canEdit = isMine || user?.role === "SUPERADMIN";
-  const canDelete = isMine || user?.role === "ADMIN" || user?.role === "SUPERADMIN";
+  const canDelete = canEdit;
 
   async function copyLink() {
     try {
@@ -227,10 +228,7 @@ export default function PostPage() {
               )}
             </Flex>
 
-            {/* react-markdown builds React elements, never raw HTML, so a post can't inject scripts */}
-            <div className="markdown">
-              <Markdown>{post.body}</Markdown>
-            </div>
+            <MarkdownView>{post.body}</MarkdownView>
 
             <Flex wrap gap={6}>
               {post.tags.map((tag) => (

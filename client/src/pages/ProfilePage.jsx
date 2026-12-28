@@ -17,6 +17,7 @@ export default function ProfilePage() {
   const { message } = App.useApp();
   const { isPhone } = useScreen();
   const [form] = Form.useForm();
+  const bio = Form.useWatch("bio", form) ?? ""; // the text as you type, for the counter
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
@@ -141,8 +142,20 @@ export default function ProfilePage() {
           >
             <Input prefix={<UserOutlined />} maxLength={30} />
           </Form.Item>
-          <Form.Item name="bio" label="Bio" extra="A sentence or two about you. Leave empty for no bio.">
-            <Input.TextArea autoSize={{ minRows: 3, maxRows: 6 }} showCount maxLength={BIO_MAX} />
+          {/* The counter lives in the help line (not antd's showCount, which overlapped it on phones) */}
+          <Form.Item
+            name="bio"
+            label="Bio"
+            extra={
+              <Flex justify="space-between" gap={12}>
+                <span>A sentence or two about you. Leave empty for no bio.</span>
+                <span style={{ flexShrink: 0 }}>
+                  {bio.length} / {BIO_MAX}
+                </span>
+              </Flex>
+            }
+          >
+            <Input.TextArea autoSize={{ minRows: 3, maxRows: 6 }} maxLength={BIO_MAX} />
           </Form.Item>
           <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
             Email and password can't be changed here.

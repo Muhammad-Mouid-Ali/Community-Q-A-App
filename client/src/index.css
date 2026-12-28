@@ -41,3 +41,14 @@ body {
 .markdown pre { background: #10201C; color: #E6F4F1; padding: 16px 18px; border-radius: 10px; overflow-x: auto; }
 .markdown pre code { background: none; padding: 0; color: inherit; }
 .markdown-small { font-size: 15px; line-height: 1.65; }
+
+/* Images, tables and quotes inside Markdown: images never wider than the post,
+   wide tables scroll sideways instead of stretching the page. */
+.markdown img { max-width: 100%; height: auto; border-radius: 8px; }
+.markdown table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 14px; }
+.markdown th, .markdown td { border: 1px solid #E4E7E4; padding: 6px 12px; text-align: left; }
+.markdown th { background: #F6F7F5; font-weight: 600; }
+.markdown blockquote { margin: 0 0 1em; padding: 4px 16px; border-left: 3px solid #0F766E; color: #5B6661; background: #F6F7F5; }
+
+/* Tablet icon-only menu: antd clips each item, which cut the unread badge in half. */
+.side-menu.ant-menu-inline-collapsed > .ant-menu-item { overflow: visible; }

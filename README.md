@@ -2,7 +2,7 @@
 
 A community question-and-answer / knowledge base app.
 
-**Stack:** Express 5 + PostgreSQL (Prisma 7) API in [`server/`](server/), React (Vite) in [`client/`](client/).
+**Stack:** Express 5 + PostgreSQL (Prisma 7) API in [`server/`](server/), React 19 (Vite) + Ant Design 6 in [`client/`](client/). See [Frontend](#frontend) for what the app does.
 
 ## Getting started
 
@@ -52,6 +52,7 @@ cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 | `PORT` | `5000` |
 | `SUPERADMIN_EMAIL`, `SUPERADMIN_USERNAME`, `SUPERADMIN_PASSWORD` | The superadmin account the seed creates (username lowercase; password 12+ characters) |
 | `SEED_SAMPLE_PASSWORD` | Password for the sample users (`alice`, `bob`, `carol`, admin `dave`, all `@example.com`) |
+| `NODE_ENV` (optional) | Leave unset for normal use. `development` adds the stack trace to error responses (handy while debugging); `production` also hides the text of 500 errors. |
 
 `.env` is gitignored; never commit it.
 
@@ -81,8 +82,13 @@ In a second terminal:
 ```bash
 cd client
 npm install
+cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 npm run dev               # Vite prints the local URL, usually http://localhost:5173
 ```
+
+`client/.env` has one setting, `VITE_API_URL`: the API's address, `http://localhost:5000` (no trailing slash). Without it the app can't reach the server and Home fails to load. If you change it, restart `npm run dev`, because Vite reads `.env` only at start-up.
+
+Sign in with the seeded users from step 4 (for example `alice@example.com`, or admin `dave@example.com`) or with the superadmin.
 
 ### 7. Postman
 
@@ -100,6 +106,25 @@ npm run dev               # Vite prints the local URL, usually http://localhost:
 **Auth > Login** saves the returned JWT as `token`, which every request sends as `Authorization: Bearer {{token}}`. **Users > Login as superadmin** saves `superadminToken`, which the admin-only requests use. Every request has tests, including the failure cases: no token gives 401, a regular user on an admin route gives 403, a wrong password gives 401, plus 400 / 404 / 409 cases.
 
 You can also import `http://localhost:5000/api-docs.json` into Postman to get a request for every documented endpoint.
+
+## Frontend
+
+The client (`client/`) is a single-page React app built with Vite, Ant Design 6 and React Router. It talks to the API with axios and keeps the JWT in `localStorage`.
+
+| Page | URL | Who | What it does |
+|---|---|---|---|
+| Home | `/` | Everyone | Newest posts with paging, a tag filter and the header search (both kept in the URL, so they survive reloads and Back). Each card shows the score, comment count, a plain-text excerpt and the cover. |
+| Post | `/posts/:id` | Everyone | The post rendered from Markdown (tables, code, images), voting, threaded comments and replies with "Load more", copy link. Edit and delete for the author (and the superadmin). |
+| Ask / Edit | `/posts/new`, `/posts/:id/edit` | Logged in | Title, a Markdown editor with toolbar and Preview, up to 5 tags, and an optional cover photo (JPG/PNG/WebP, 2 MB). |
+| Notifications | `/notifications` | Logged in | All / Unread tabs, grouped by day, mark one or all as read. The unread count in the menu updates every 30 seconds. |
+| Profile | `/profile` | Logged in | Change username, bio and avatar. |
+| My posts | `/my-posts` | Logged in | Your own posts (uses `GET /api/posts?author=`). |
+| Admin | `/admin/users` | Admin, superadmin | All users with search and role filter. The superadmin can promote users to admin and demote admins. |
+| Sign in / Create account | `/login`, `/register` | Visitors | Forms with the same validation rules as the API. After signing in you go back to the page you came from. |
+
+**Screen sizes:** laptop (992 px and up) has the full left menu; tablet (768–991) shows the menu as icons; phone (under 768) swaps it for a bottom tab bar, and the avatar button in the header opens Profile, My posts, Admin and Log out.
+
+**Sessions:** if the token expires or becomes invalid, the app signs you out and asks you to sign in again. If the server is just unreachable you stay signed in. A role change (promote or demote) shows up within 30 seconds, without a reload.
 
 ## API
 
@@ -131,17 +156,17 @@ Promote/demote: you can't change your own role (`403`) or the superadmin's (`403
 
 | Method | Path | Access | What it does |
 |---|---|---|---|
-| `GET` | `/api/posts` | Public | Paginated list (`?page`, `?limit`), newest first. `?tag=react` keeps only posts with that tag (case-insensitive). `?search=prisma` keeps only posts whose title or body contains the text, ignoring case (SQL `ILIKE`, sped up by trigram indexes). Filters combine with each other and with paging, and `total` counts only the matching posts. |
+| `GET` | `/api/posts` | Public | Paginated list (`?page`, `?limit`), newest first. `?tag=react` keeps only posts with that tag (case-insensitive). `?search=prisma` keeps only posts whose title or body contains the text, ignoring case (SQL `ILIKE`, sped up by trigram indexes). `?author=alice` keeps only that user's posts (username, case-insensitive; an unknown name gives an empty page). Filters combine with each other and with paging, and `total` counts only the matching posts. |
 | `GET` | `/api/posts/:id` | Public | One post. `404` if it doesn't exist. |
 | `POST` | `/api/posts` | Logged in | Body `{ title, body, tags? }`. The author is the logged-in user. `201` with the post. |
 | `PATCH` | `/api/posts/:id` | Author, superadmin | Change any of `title`, `body`, `tags` (sending `tags` replaces the list). |
-| `DELETE` | `/api/posts/:id` | Author, admin, superadmin | `204`. The post's comments, votes, tag links and notifications are deleted with it (database cascade). |
+| `DELETE` | `/api/posts/:id` | Author, superadmin | `204`. The post's comments, votes, tag links and notifications are deleted with it (database cascade). |
 
 Every post comes back as `{ id, title, body, coverImageUrl, author: { id, username, avatarUrl, role }, tags: [...], score, voteCount, myVote, commentCount, createdAt, updatedAt }` (`myVote`: see [Votes](#votes)). `score` is upvotes minus downvotes; `voteCount` is how many votes were cast. `body` is Markdown.
 
 Rules: title 5-200 characters, body required (Markdown, up to 50,000 characters), at most 5 tags. Tag names are trimmed, lowercased and de-duplicated, may use letters, numbers and `+ # . -` (e.g. `node.js`, `c#`), and are created automatically the first time they're used. Bad input gives `400`; someone else's post gives `403`.
 
-> **Note on permissions:** the **superadmin can edit any post**. This follows the project's role table; section 3 of the spec describes editing as owner-only, and the role table was chosen where the two differ. Admins can delete any post but can't edit other people's.
+> **Note on permissions:** the **superadmin can edit, delete and change the cover of any post**. This follows the project's role table; section 3 of the spec describes editing as owner-only, and the role table was chosen where the two differ. Admins edit and delete only their own posts, but can delete any comment.
 
 **Rate limit:** creating posts is limited to **10 per minute per user** (counted by user id, or by IP address if there's no user). Request number 11 gets `429` with a message saying when to try again, and every response has `RateLimit` / `RateLimit-Policy` headers showing what's left. Counts are kept in memory, so they reset when the server restarts.
 
@@ -150,7 +175,7 @@ Rules: title 5-200 characters, body required (Markdown, up to 50,000 characters)
 | Method | Path | Access | What it does |
 |---|---|---|---|
 | `POST` | `/api/users/me/avatar` | Logged in | Your profile picture. Saves `avatarUrl` on your user and returns `{ user }`. |
-| `POST` | `/api/posts/:id/cover` | Post author | The post's cover image. Saves `coverImageUrl` and returns `{ post }`. |
+| `POST` | `/api/posts/:id/cover` | Post author, superadmin | The post's cover image. Saves `coverImageUrl` and returns `{ post }`. |
 
 - Send `multipart/form-data` with the image in the field **`image`**.
 - **JPEG, PNG or WebP**, up to **2 MB**. The server checks the file's first bytes too, so a renamed text file is rejected.
@@ -226,9 +251,8 @@ Each notification is `{ id, type, isRead, createdAt, actor: { id, username, avat
 | Read posts, comments, tags | ✓ | ✓ | ✓ | ✓ |
 | Create posts and comments, vote, upload own avatar | | ✓ | ✓ | ✓ |
 | Edit / delete own post, delete own comment, change own post's cover | | ✓ | ✓ | ✓ |
-| Edit someone else's post | | | | ✓ |
-| Change someone else's post cover | | | | |
-| Delete someone else's post or comment | | | ✓ | ✓ |
+| Edit, delete or change the cover of someone else's post | | | | ✓ |
+| Delete someone else's comment | | | ✓ | ✓ |
 | List users | | | ✓ | ✓ |
 | Promote / demote users | | | | ✓ |
 | Read or mark someone else's notifications | | | | |
@@ -369,8 +393,7 @@ erDiagram
 - Signup never sets `role`; only the superadmin promotes or demotes admins.
 - There is exactly one superadmin (the seeded one).
 - Lowercase `email` and `username` before saving (the database rejects anything else).
-- Users can't vote on their own posts or comments.
-- Markdown is sanitized when rendered on the client.
+- Markdown is rendered on the client with react-markdown, which never turns raw HTML in a post into real HTML, so a post can't inject scripts.
 
 ### Working with the database
 

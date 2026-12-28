@@ -74,7 +74,7 @@ function RoleAction({ target, me, busy, onChange }) {
     <Popconfirm
       title={promote ? `Make ${target.username} an admin?` : `Remove admin rights from ${target.username}?`}
       description={
-        promote ? "Admins can see all users and delete any post or comment." : "They become a normal user again."
+        promote ? "Admins can see all users and delete any comment." : "They become a normal user again."
       }
       okText={promote ? "Promote" : "Demote"}
       okButtonProps={{ danger: !promote }}
@@ -108,6 +108,7 @@ export default function AdminUsersPage() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show the spinner again each time a new request starts
     setLoading(true);
     setError(null);
     api

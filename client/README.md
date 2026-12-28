@@ -1,16 +1,36 @@
-# React + Vite
+# AskHive client
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The React frontend of the Community Q&A app. Setup, the page list and the API it talks to are in the [main README](../README.md#frontend).
 
-Currently, two official plugins are available:
+## Run it
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+cp .env.example .env      # PowerShell: Copy-Item .env.example .env
+npm run dev               # http://localhost:5173
+```
 
-## React Compiler
+`.env` sets `VITE_API_URL`, the API address (default `http://localhost:5000`). The API must be running too (see the main README).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Script | What it does |
+|---|---|
+| `npm run dev` | Dev server with hot reload |
+| `npm run build` | Production build into `dist/` |
+| `npm run preview` | Serves the built `dist/` locally |
+| `npm run lint` | ESLint (React hooks and Fast Refresh rules) |
 
-## Expanding the ESLint configuration
+## Built with
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+React 19, Vite, Ant Design 6 (Evergreen theme in `src/theme.js`), React Router, axios, dayjs, react-markdown with remark-gfm.
+
+## Folders
+
+| Folder | What's inside |
+|---|---|
+| `src/api/` | `client.js`: the axios instance (adds the token, signs you out on an expired session), `errorMessage()`, `fileUrl()` |
+| `src/context/` | `AuthContext` (who is logged in, login/register/logout) and `NotificationsContext` (unread count, polled every 30 s) |
+| `src/components/` | Layouts (`AppLayout`, `AuthLayout`), route guards (`ProtectedRoute`, `GuestRoute`, `AdminRoute`), and pieces such as `PostCard`, `VoteControl`, `CommentsSection`, `PostForm`, `MarkdownEditor`, `MarkdownView`, `CoverPicker` |
+| `src/pages/` | One file per page (Home, Post, Ask, Edit, Notifications, Profile, My posts, Admin users, Login, Register, 404) |
+| `src/hooks/` | `useScreen`: laptop / tablet / phone breakpoints |
+| `src/utils/` | `markdownToText`: plain-text excerpts for post cards |
+| `src/router.jsx` | All routes and which guard protects each one |

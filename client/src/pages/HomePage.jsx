@@ -24,6 +24,7 @@ import {
 import api, { errorMessage } from "../api/client";
 import PostCard from "../components/PostCard";
 import { useScreen } from "../hooks/useScreen";
+import { useAuth } from "../context/AuthContext";
 
 const tips = [
   { icon: <SearchOutlined />, text: "Search before you post" },
@@ -104,6 +105,8 @@ const PAGE_SIZE = 10;
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const userId = user?.id;
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("search") || "";
   const page = Number(searchParams.get("page")) || 1;
@@ -123,6 +126,7 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show the spinner again each time a new request starts
     setLoading(true);
     setError(null);
     api
@@ -140,7 +144,7 @@ export default function HomePage() {
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [search, tag, page]);
+  }, [search, tag, page, userId]); // userId: reload after login/logout so your votes show
 
   function changePage(newPage) {
     const next = new URLSearchParams(searchParams); // copy, keeps ?search

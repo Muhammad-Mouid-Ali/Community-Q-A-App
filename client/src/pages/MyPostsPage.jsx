@@ -24,6 +24,7 @@ export default function MyPostsPage() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show the spinner again each time a new request starts
     setLoading(true);
     setError(null);
     api

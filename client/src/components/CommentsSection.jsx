@@ -11,7 +11,7 @@ import {
   SendOutlined,
   UpOutlined,
 } from "@ant-design/icons";
-import Markdown from "react-markdown";
+import MarkdownView from "./MarkdownView";
 import dayjs from "dayjs";
 import api, { errorMessage, fileUrl } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -33,6 +33,14 @@ function UserAvatar({ user, size }) {
   );
 }
 
+// Which page to ask for next, worked out from how many items are already on screen.
+// Counting a page forward ("page + 1") breaks after a delete: everything after the deleted
+// item moves up one place, so one item would never be loaded. Starting from what we have,
+// and skipping ids we already show, can only repeat an item (and drop it), never skip one.
+function nextPageFor(loadedCount) {
+  return Math.floor(loadedCount / PAGE_SIZE) + 1;
+}
+
 // One comment: avatar, name (+ "author" badge), time, Markdown body, then actions
 // (votes, Reply, Delete) and its replies. Replies are CommentItems too, so this component
 // renders itself for each reply (recursion), however deep the conversation goes.
@@ -45,7 +53,7 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
 
   const [replies, setReplies] = useState([]);
   const [replyTotal, setReplyTotal] = useState(comment.replyCount);
-  const [repliesPage, setRepliesPage] = useState(0); // 0 = not loaded yet
+  const [repliesLoaded, setRepliesLoaded] = useState(false);
   const [showReplies, setShowReplies] = useState(false);
   const [loadingReplies, setLoadingReplies] = useState(false);
   const [replyOpen, setReplyOpen] = useState(false);
@@ -56,20 +64,20 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
   const isModerator = user?.role === "ADMIN" || user?.role === "SUPERADMIN";
   const canDelete = user && (user.id === comment.author.id || isModerator);
 
-  // Loads one page of direct replies and adds it below the ones already shown.
-  async function loadReplies(nextPage) {
+  // Loads direct replies: the first page (first = true), or the next one after those shown.
+  async function loadReplies(first) {
     setLoadingReplies(true);
     try {
       const res = await api.get(`/api/comments/${comment.id}/replies`, {
-        params: { page: nextPage, limit: PAGE_SIZE },
+        params: { page: first ? 1 : nextPageFor(replies.length), limit: PAGE_SIZE },
       });
       setReplies((prev) => {
-        const base = nextPage === 1 ? [] : prev;
+        const base = first ? [] : prev;
         const shown = new Set(base.map((r) => r.id));
         return [...base, ...res.data.data.filter((r) => !shown.has(r.id))];
       });
       setReplyTotal(res.data.total);
-      setRepliesPage(nextPage);
+      setRepliesLoaded(true);
       setShowReplies(true);
     } catch (err) {
       message.error(errorMessage(err));
@@ -96,8 +104,8 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
       setReplyOpen(false);
       setReplyTotal((t) => t + 1);
       onCountChange(1);
-      if (repliesPage === 0) {
-        await loadReplies(1); // first time: load the replies (the new one is included)
+      if (!repliesLoaded) {
+        await loadReplies(true); // first time: load the replies (the new one is included)
       } else {
         setReplies((prev) => [...prev, res.data.comment]);
         setShowReplies(true);
@@ -143,9 +151,7 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
             <ClockCircleOutlined /> {dayjs(comment.createdAt).fromNow()}
           </Typography.Text>
         </Flex>
-        <div className="markdown markdown-small">
-          <Markdown>{comment.body}</Markdown>
-        </div>
+        <MarkdownView small>{comment.body}</MarkdownView>
 
         <Flex wrap align="center" gap={4}>
           <VoteControl url={`/api/comments/${comment.id}/vote`} score={comment.score} myVote={comment.myVote} />
@@ -196,8 +202,8 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
             type="link"
             size="small"
             icon={showReplies ? <UpOutlined /> : <DownOutlined />}
-            loading={loadingReplies && repliesPage === 0}
-            onClick={() => (showReplies ? setShowReplies(false) : repliesPage === 0 ? loadReplies(1) : setShowReplies(true))}
+            loading={loadingReplies && !repliesLoaded}
+            onClick={() => (showReplies ? setShowReplies(false) : !repliesLoaded ? loadReplies(true) : setShowReplies(true))}
             style={{ alignSelf: "flex-start", padding: 0 }}
           >
             {showReplies ? "Hide replies" : `View ${replyTotal} ${replyTotal === 1 ? "reply" : "replies"}`}
@@ -228,7 +234,7 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
                 type="link"
                 size="small"
                 loading={loadingReplies}
-                onClick={() => loadReplies(repliesPage + 1)}
+                onClick={() => loadReplies(false)}
                 style={{ alignSelf: "flex-start", padding: 0 }}
               >
                 Load more replies
@@ -252,7 +258,6 @@ export default function CommentsSection({ postId, postAuthorId, initialCount }) 
   const [comments, setComments] = useState([]); // top-level comments loaded so far
   const [total, setTotal] = useState(0); // how many top-level comments exist
   const [count, setCount] = useState(initialCount); // all comments incl. replies, for the heading
-  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
@@ -261,6 +266,7 @@ export default function CommentsSection({ postId, postAuthorId, initialCount }) 
 
   // First page, oldest first. Runs again if you open a different post.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show the spinner again each time a new request starts
     setLoading(true);
     setError(null);
     api
@@ -268,24 +274,24 @@ export default function CommentsSection({ postId, postAuthorId, initialCount }) 
       .then((res) => {
         setComments(res.data.data);
         setTotal(res.data.total);
-        setPage(1);
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [postId]);
+  }, [postId, user?.id]); // reload after login/logout so your votes show
 
   // "Load more" adds the next page to the end of the list instead of replacing it.
   async function loadMore() {
     setLoadingMore(true);
     try {
-      const res = await api.get(`/api/posts/${postId}/comments`, { params: { page: page + 1, limit: PAGE_SIZE } });
-      // Skip any comment already shown (e.g. one you just posted that is also on this page).
+      const res = await api.get(`/api/posts/${postId}/comments`, {
+        params: { page: nextPageFor(comments.length), limit: PAGE_SIZE },
+      });
+      // Skip any comment already shown (one you just posted, or one that moved up after a delete).
       setComments((prev) => {
         const shown = new Set(prev.map((c) => c.id));
         return [...prev, ...res.data.data.filter((c) => !shown.has(c.id))];
       });
       setTotal(res.data.total);
-      setPage(page + 1);
     } catch (err) {
       message.error(errorMessage(err));
     } finally {

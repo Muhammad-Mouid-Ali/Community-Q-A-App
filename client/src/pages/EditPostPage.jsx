@@ -19,6 +19,7 @@ export default function EditPostPage() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show the spinner again each time a new request starts
     setLoading(true);
     setError(null);
     api
@@ -103,8 +104,8 @@ export default function EditPostPage() {
         initialValues={{ title: post.title, body: post.body, tags: post.tags, cover: post.coverImageUrl }}
         submitLabel="Save changes"
         onSubmit={savePost}
-        // Only the author can upload a cover (the server checks this), and saved covers can't be removed.
-        cover={isMine ? "replace" : "hidden"}
+        // The author and the superadmin may replace the cover; a saved cover can't be removed (no API for it).
+        cover="replace"
       />
     </Flex>
   );

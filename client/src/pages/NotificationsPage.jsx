@@ -44,7 +44,8 @@ function NotificationRow({ n, onOpen }) {
       }}
     >
       {/* Avatar with a small type icon in the corner */}
-      <span style={{ position: "relative", flexShrink: 0 }}>
+      {/* inline-flex + fixed size: the wrapper is exactly the avatar, so the icon sits on its corner */}
+      <span style={{ position: "relative", flexShrink: 0, display: "inline-flex", width: 42, height: 42 }}>
         <Avatar
           size={42}
           src={n.actor?.avatarUrl ? fileUrl(n.actor.avatarUrl) : undefined}
@@ -64,6 +65,7 @@ function NotificationRow({ n, onOpen }) {
             background: kind.color,
             color: "#fff",
             fontSize: 10,
+            lineHeight: 1,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -114,6 +116,7 @@ export default function NotificationsPage() {
   const [markingAll, setMarkingAll] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show the spinner again each time a new request starts
     setLoading(true);
     setError(null);
     api

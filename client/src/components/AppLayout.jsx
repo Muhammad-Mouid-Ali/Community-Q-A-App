@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Avatar, Badge, Button, Flex, Input, Layout, Menu, Spin } from "antd";
+import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Avatar, Badge, Button, Dropdown, Flex, Input, Layout, Menu, Spin } from "antd";
 import {
   BellOutlined,
   DownOutlined,
@@ -28,14 +28,37 @@ export default function AppLayout() {
   const { unreadCount } = useNotifications();
   // On phones the search box is hidden behind an icon; this remembers whether it is open.
   const [searchOpen, setSearchOpen] = useState(false);
+  // The search in the URL (only Home uses it). The box always shows it, so it stays in step
+  // with Back/Forward, the Clear link on Home, and the result list.
+  const [searchParams] = useSearchParams();
+  const urlSearch = location.pathname === "/" ? searchParams.get("search") || "" : "";
 
   const isAdmin = user?.role === "ADMIN" || user?.role === "SUPERADMIN";
+  function handleLogout() {
+    logout();
+    navigate("/");
+  }
+
+  // The account pill opens this menu. On phones it is the only way to reach Admin and Log out.
+  const accountItems = [
+    { key: "/profile", icon: <UserOutlined />, label: "Profile" },
+    { key: "/my-posts", icon: <FileTextOutlined />, label: "My posts" },
+    ...(isAdmin ? [{ key: "/admin/users", icon: <SafetyOutlined />, label: "Admin" }] : []),
+    { type: "divider" },
+    { key: "logout", icon: <LogoutOutlined />, label: "Log out", danger: true },
+  ];
+
   const goToLogin = () => navigate("/login", { state: { from: location.pathname } });
 
-  function handleSearch(e) {
-    const term = e.target.value.trim();
-    // Home reads ?search= and filters the list (wired up in the next Home step).
-    navigate(term ? `/?search=${encodeURIComponent(term)}` : "/");
+  function runSearch(text) {
+    const term = text.trim();
+    // On Home, keep the other filters (the tag); from any other page, start fresh.
+    const next = new URLSearchParams(location.pathname === "/" ? searchParams : undefined);
+    if (term) next.set("search", term);
+    else next.delete("search");
+    next.delete("page"); // a new search starts at page 1
+    const query = next.toString();
+    navigate(query ? `/?${query}` : "/");
     setSearchOpen(false);
   }
 
@@ -70,10 +93,15 @@ export default function AppLayout() {
 
   const searchBox = (
     <Input
+      // key: when the URL's search changes, React makes a fresh box that starts with the new text.
+      key={urlSearch}
+      defaultValue={urlSearch}
       prefix={<SearchOutlined />}
       placeholder="Search posts by title or content"
       allowClear
-      onPressEnter={handleSearch}
+      onPressEnter={(e) => runSearch(e.target.value)}
+      // Emptying the box (the x button or deleting the text) removes the search straight away.
+      onChange={(e) => e.target.value === "" && urlSearch && runSearch("")}
       style={{ background: "#F6F7F5" }}
     />
   );
@@ -120,31 +148,40 @@ export default function AppLayout() {
                     onClick={() => navigate("/notifications")}
                   />
                 </Badge>
-                {/* Account pill: avatar, name (laptop only) and a chevron */}
-                <NavLink
-                  to="/profile"
-                  aria-label="Your account"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    height: 40,
-                    padding: isPhone ? 3 : "0 10px 0 4px",
-                    border: "1px solid #E4E7E4",
-                    borderRadius: 999,
-                    color: "#18201D",
-                  }}
+                {/* Account pill: avatar, name (laptop only) and a chevron. Click for the account menu. */}
+                <Dropdown
+                  trigger={["click"]}
+                  placement="bottomRight"
+                  menu={{ items: accountItems, onClick: ({ key }) => (key === "logout" ? handleLogout() : navigate(key)) }}
                 >
-                  <Avatar
-                    size={32}
-                    src={user.avatarUrl ? fileUrl(user.avatarUrl) : undefined}
-                    style={{ background: "#FEF3C7", color: "#92400E", fontSize: 12, fontWeight: 600, flexShrink: 0 }}
+                  <button
+                    type="button"
+                    aria-label="Your account"
+                    style={{
+                      background: "#fff",
+                      cursor: "pointer",
+                      font: "inherit",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      height: 40,
+                      padding: isPhone ? 3 : "0 10px 0 4px",
+                      border: "1px solid #E4E7E4",
+                      borderRadius: 999,
+                      color: "#18201D",
+                    }}
                   >
-                    {user.username[0].toUpperCase()}
-                  </Avatar>
-                  {!isPhone && !isTablet && <span style={{ fontWeight: 600 }}>{user.username}</span>}
-                  {!isPhone && <DownOutlined style={{ fontSize: 11, color: "#5B6661" }} />}
-                </NavLink>
+                    <Avatar
+                      size={32}
+                      src={user.avatarUrl ? fileUrl(user.avatarUrl) : undefined}
+                      style={{ background: "#FEF3C7", color: "#92400E", fontSize: 12, fontWeight: 600, flexShrink: 0 }}
+                    >
+                      {user.username[0].toUpperCase()}
+                    </Avatar>
+                    {!isPhone && !isTablet && <span style={{ fontWeight: 600 }}>{user.username}</span>}
+                    {!isPhone && <DownOutlined style={{ fontSize: 11, color: "#5B6661" }} />}
+                  </button>
+                </Dropdown>
               </>
             ) : (
               <>
@@ -178,11 +215,12 @@ export default function AppLayout() {
         {!isPhone && (
           <nav style={{ width: isTablet ? 56 : 220, flexShrink: 0, position: "sticky", top: 88 }}>
             <Menu
+              className="side-menu"
               mode="inline"
               inlineCollapsed={isTablet}
               items={menuItems}
               selectedKeys={[location.pathname]}
-              onClick={({ key }) => (key === "logout" ? logout() : navigate(key))}
+              onClick={({ key }) => (key === "logout" ? handleLogout() : navigate(key))}
               style={{ background: "transparent", borderInlineEnd: "none" }}
             />
           </nav>

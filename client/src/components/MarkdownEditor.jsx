@@ -9,9 +9,10 @@ import {
   ItalicOutlined,
   LinkOutlined,
   OrderedListOutlined,
+  PictureOutlined,
   UnorderedListOutlined,
 } from "@ant-design/icons";
-import Markdown from "react-markdown";
+import MarkdownView from "./MarkdownView";
 
 // A small Markdown editor: Write / Preview tabs, a toolbar, and a text area.
 // It works as an antd form control: Form.Item gives it `value` and `onChange`,
@@ -57,15 +58,25 @@ export default function MarkdownEditor({ value = "", onChange, id, placeholder, 
     });
   }
 
+  // The toolbar. Each button is plain data (what to insert); runTool() does the inserting
+  // when it is clicked. Keeping the ref-reading code out of this list lets React's lint rules
+  // see that the text area is only touched in click handlers, never while drawing.
   const tools = [
-    { label: "Heading", icon: <FontSizeOutlined />, run: () => prefixLine("## ") },
-    { label: "Bold", icon: <BoldOutlined />, run: () => wrap("**", "**", "bold text") },
-    { label: "Italic", icon: <ItalicOutlined />, run: () => wrap("*", "*", "italic text") },
-    { label: "Bulleted list", icon: <UnorderedListOutlined />, run: () => prefixLine("- ") },
-    { label: "Numbered list", icon: <OrderedListOutlined />, run: () => prefixLine("1. ") },
-    { label: "Code block", icon: <CodeOutlined />, run: () => wrap("\n```\n", "\n```\n", "your code") },
-    { label: "Link", icon: <LinkOutlined />, run: () => wrap("[", "](https://)", "link text") },
+    { label: "Heading", icon: <FontSizeOutlined />, prefix: "## " },
+    { label: "Bold", icon: <BoldOutlined />, wrap: ["**", "**", "bold text"] },
+    { label: "Italic", icon: <ItalicOutlined />, wrap: ["*", "*", "italic text"] },
+    { label: "Bulleted list", icon: <UnorderedListOutlined />, prefix: "- " },
+    { label: "Numbered list", icon: <OrderedListOutlined />, prefix: "1. " },
+    { label: "Code block", icon: <CodeOutlined />, wrap: ["\n```\n", "\n```\n", "your code"] },
+    { label: "Link", icon: <LinkOutlined />, wrap: ["[", "](https://)", "link text"] },
+    // An image from the web: paste its address in place of https://
+    { label: "Image (paste a link)", icon: <PictureOutlined />, wrap: ["![", "](https://)", "image description"] },
   ];
+
+  function runTool(tool) {
+    if (tool.prefix) prefixLine(tool.prefix);
+    else wrap(...tool.wrap);
+  }
 
   return (
     <div style={{ border: "1px solid #D9DEDA", borderRadius: 12, overflow: "hidden", background: "#fff" }}>
@@ -93,7 +104,7 @@ export default function MarkdownEditor({ value = "", onChange, id, placeholder, 
               size="small"
               icon={t.icon}
               aria-label={t.label}
-              onClick={t.run}
+              onClick={() => runTool(t)}
               disabled={mode === "preview"}
             />
           </Tooltip>
@@ -115,9 +126,7 @@ export default function MarkdownEditor({ value = "", onChange, id, placeholder, 
       ) : (
         <div style={{ minHeight: 220, padding: "16px 20px" }}>
           {value.trim() ? (
-            <div className="markdown markdown-small">
-              <Markdown>{value}</Markdown>
-            </div>
+            <MarkdownView small>{value}</MarkdownView>
           ) : (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Nothing to preview yet" />
           )}

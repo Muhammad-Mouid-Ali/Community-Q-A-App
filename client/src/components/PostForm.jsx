@@ -100,35 +100,40 @@ export default function PostForm({ initialValues, submitLabel, onSubmit, cover =
           <MarkdownEditor placeholder="What are you trying to do? What did you try? What happened?" />
         </Form.Item>
 
-        <Form.Item
-          name="tags"
-          label={<b>Tags</b>}
-          extra="Add up to 5 tags so the right people find it. Type and press Enter."
-          normalize={cleanTags}
-          rules={[
-            {
-              validator(_, tags = []) {
-                if (tags.length > TAGS_MAX) return Promise.reject(new Error(`At most ${TAGS_MAX} tags`));
-                const bad = tags.find((t) => !TAG_RE.test(t));
-                if (bad) {
-                  return Promise.reject(
-                    new Error(`"${bad}" isn't a valid tag: use letters, numbers and + # . - (no spaces)`),
-                  );
-                }
-                return Promise.resolve();
+        {/* antd's tag picker treats Tab like Enter: it would add or remove the highlighted
+            suggestion. Catching Tab here (before the picker sees it) keeps Tab doing only
+            what it should: move to the next field. A half-typed tag is still added on leaving. */}
+        <div onKeyDownCapture={(e) => e.key === "Tab" && e.stopPropagation()}>
+          <Form.Item
+            name="tags"
+            label={<b>Tags</b>}
+            extra="Add up to 5 tags so the right people find it. Type and press Enter."
+            normalize={cleanTags}
+            rules={[
+              {
+                validator(_, tags = []) {
+                  if (tags.length > TAGS_MAX) return Promise.reject(new Error(`At most ${TAGS_MAX} tags`));
+                  const bad = tags.find((t) => !TAG_RE.test(t));
+                  if (bad) {
+                    return Promise.reject(
+                      new Error(`"${bad}" isn't a valid tag: use letters, numbers and + # . - (no spaces)`),
+                    );
+                  }
+                  return Promise.resolve();
+                },
               },
-            },
-          ]}
-        >
-          <Select
-            mode="tags"
-            prefix={<TagOutlined />}
-            placeholder="e.g. react, prisma"
-            options={tagOptions}
-            maxCount={TAGS_MAX}
-            tokenSeparators={[",", " "]}
-          />
-        </Form.Item>
+            ]}
+          >
+            <Select
+              mode="tags"
+              prefix={<TagOutlined />}
+              placeholder="e.g. react, prisma"
+              options={tagOptions}
+              maxCount={TAGS_MAX}
+              tokenSeparators={[",", " "]}
+            />
+          </Form.Item>
+        </div>
 
         {cover !== "hidden" && (
           <Form.Item

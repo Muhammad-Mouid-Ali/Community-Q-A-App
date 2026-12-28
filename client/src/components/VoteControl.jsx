@@ -16,7 +16,20 @@ export default function VoteControl({ url, score: initialScore, myVote: initialV
   const navigate = useNavigate();
   const location = useLocation();
   const [score, setScore] = useState(initialScore);
-  const [myVote, setMyVote] = useState(initialVote ?? 0);
+  const [storedVote, setMyVote] = useState(initialVote ?? 0);
+
+  // When the page reloads the data (e.g. after you log in), start again from the new values.
+  // React's recommended way: compare with the props we saw last time, right here during render
+  // (no effect, so there is no extra render showing the old numbers first).
+  const [seen, setSeen] = useState({ initialScore, initialVote });
+  if (seen.initialScore !== initialScore || seen.initialVote !== initialVote) {
+    setSeen({ initialScore, initialVote });
+    setScore(initialScore);
+    setMyVote(initialVote ?? 0);
+  }
+
+  // Logged out: never highlight an arrow, even before the page has reloaded.
+  const myVote = user ? storedVote : 0;
   const [saving, setSaving] = useState(false);
 
   async function vote(value) {
