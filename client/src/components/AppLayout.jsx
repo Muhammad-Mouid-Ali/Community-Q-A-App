@@ -26,10 +26,9 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const { isPhone, isTablet } = useScreen();
   const { unreadCount } = useNotifications();
-  // On phones the search box is hidden behind an icon; this remembers whether it is open.
+  // phone: search box is behind an icon
   const [searchOpen, setSearchOpen] = useState(false);
-  // The search in the URL (only Home uses it). The box always shows it, so it stays in step
-  // with Back/Forward, the Clear link on Home, and the result list.
+  // The box mirrors ?search= so Back/Forward and Home's "Clear" keep it in sync.
   const [searchParams] = useSearchParams();
   const urlSearch = location.pathname === "/" ? searchParams.get("search") || "" : "";
 
@@ -39,7 +38,7 @@ export default function AppLayout() {
     navigate("/");
   }
 
-  // The account pill opens this menu. On phones it is the only way to reach Admin and Log out.
+  // Account menu. On phones this is the only route to Admin and Log out.
   const accountItems = [
     { key: "/profile", icon: <UserOutlined />, label: "Profile" },
     { key: "/my-posts", icon: <FileTextOutlined />, label: "My posts" },
@@ -52,7 +51,7 @@ export default function AppLayout() {
 
   function runSearch(text) {
     const term = text.trim();
-    // On Home, keep the other filters (the tag); from any other page, start fresh.
+    // keep the tag filter when searching from Home
     const next = new URLSearchParams(location.pathname === "/" ? searchParams : undefined);
     if (term) next.set("search", term);
     else next.delete("search");
@@ -62,14 +61,13 @@ export default function AppLayout() {
     setSearchOpen(false);
   }
 
-  // Left menu items. Built inside the component because they depend on who is logged in.
   const menuItems = [{ key: "/", icon: <HomeOutlined />, label: "Home" }];
   if (user) {
     menuItems.push(
       { key: "/my-posts", icon: <FileTextOutlined />, label: "My posts" },
       {
         key: "/notifications",
-        // Tablet shows icons only, so the count sits on the icon there; laptop shows it after the label.
+        // tablet menu is icons only, so the count goes on the icon
         icon: isTablet ? (
           <Badge count={unreadCount} size="small" offset={[4, -2]}>
             <BellOutlined />
@@ -93,14 +91,14 @@ export default function AppLayout() {
 
   const searchBox = (
     <Input
-      // key: when the URL's search changes, React makes a fresh box that starts with the new text.
+      // new key = fresh input, so it picks up the URL value (it's uncontrolled)
       key={urlSearch}
       defaultValue={urlSearch}
       prefix={<SearchOutlined />}
       placeholder="Search posts by title or content"
       allowClear
       onPressEnter={(e) => runSearch(e.target.value)}
-      // Emptying the box (the x button or deleting the text) removes the search straight away.
+      // clearing the box drops the search right away
       onChange={(e) => e.target.value === "" && urlSearch && runSearch("")}
       style={{ background: "#F6F7F5" }}
     />
@@ -140,7 +138,7 @@ export default function AppLayout() {
                     Ask question
                   </Button>
                 )}
-                {/* Red count on the bell; Badge hides itself when the count is 0 */}
+                {/* Badge hides itself at 0 */}
                 <Badge count={unreadCount} size="small" overflowCount={99}>
                   <Button
                     icon={<BellOutlined />}
@@ -148,7 +146,7 @@ export default function AppLayout() {
                     onClick={() => navigate("/notifications")}
                   />
                 </Badge>
-                {/* Account pill: avatar, name (laptop only) and a chevron. Click for the account menu. */}
+                {/* account pill; name only on laptop */}
                 <Dropdown
                   trigger={["click"]}
                   placement="bottomRight"
@@ -195,7 +193,7 @@ export default function AppLayout() {
             )}
           </Flex>
         </Flex>
-        {/* Phone: the search box opens as a row under the header */}
+        {/* phone: search opens as a row under the header */}
         {isPhone && searchOpen && <div style={{ paddingTop: 10 }}>{searchBox}</div>}
       </Header>
 
@@ -211,7 +209,7 @@ export default function AppLayout() {
           padding: isPhone ? "16px 12px 24px" : 24,
         }}
       >
-        {/* Laptop: full menu (220px). Tablet: icons only. Phone: no menu, the bottom bar replaces it. */}
+        {/* laptop: full menu, tablet: icons only, phone: bottom bar instead */}
         {!isPhone && (
           <nav style={{ width: isTablet ? 56 : 220, flexShrink: 0, position: "sticky", top: 88 }}>
             <Menu

@@ -7,26 +7,21 @@ import { useScreen } from "../hooks/useScreen";
 import MarkdownEditor from "./MarkdownEditor";
 import CoverPicker from "./CoverPicker";
 
-// The same rules the server checks (server/src/utils/postValidators.js),
-// so most mistakes are caught before anything is sent.
+// Same limits as server/src/utils/postValidators.js
 const TITLE_MIN = 5;
 const TITLE_MAX = 200;
 const BODY_MAX = 50000;
 const TAGS_MAX = 5;
 const TAG_RE = /^[a-z0-9][a-z0-9+#.-]{0,49}$/;
 
-// Trim, lowercase and drop duplicate tags, the same way the server cleans them.
+// clean tags the same way the server does
 function cleanTags(tags = []) {
   return [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
-// One form for both Ask (new post) and Edit (Lesson 7, Step 4).
-//   initialValues  { title, body, tags } to start from (empty for a new post)
-//   submitLabel    text on the main button
-//   onSubmit(values) does the API call; if it throws a server validation error,
-//                  the messages are shown under the matching fields.
-//   cover          "full" (pick/replace/remove), "replace" (can't remove a saved cover)
-//                  or "hidden" (no cover field, e.g. the superadmin editing someone else's post)
+// Shared by the Ask and Edit pages.
+// onSubmit does the API call; if it throws a 400 with details, those show under the fields.
+// cover: "full" (pick/replace/remove), "replace" (saved cover can't be removed) or "hidden".
 export default function PostForm({ initialValues, submitLabel, onSubmit, cover = "full" }) {
   const [form] = Form.useForm();
   const navigate = useNavigate();
@@ -34,7 +29,7 @@ export default function PostForm({ initialValues, submitLabel, onSubmit, cover =
   const [submitting, setSubmitting] = useState(false);
   const [tagOptions, setTagOptions] = useState([]);
 
-  // Existing tags as suggestions. You can still type a brand-new tag.
+  // existing tags as suggestions; new ones can still be typed
   useEffect(() => {
     api
       .get("/api/tags")
@@ -49,7 +44,7 @@ export default function PostForm({ initialValues, submitLabel, onSubmit, cover =
         title: values.title.trim(),
         body: values.body.trim(),
         tags: cleanTags(values.tags),
-        cover: values.cover ?? null, // null, a File to upload, or the current cover's path
+        cover: values.cover ?? null,
       });
     } catch (err) {
       // { error: { details: { title: "...", tags: "..." } } } -> red text under those fields
@@ -100,9 +95,8 @@ export default function PostForm({ initialValues, submitLabel, onSubmit, cover =
           <MarkdownEditor placeholder="What are you trying to do? What did you try? What happened?" />
         </Form.Item>
 
-        {/* antd's tag picker treats Tab like Enter: it would add or remove the highlighted
-            suggestion. Catching Tab here (before the picker sees it) keeps Tab doing only
-            what it should: move to the next field. A half-typed tag is still added on leaving. */}
+        {/* antd's tags Select treats Tab like Enter and toggles the highlighted option.
+            Stopping Tab in the capture phase keeps it as plain "next field". */}
         <div onKeyDownCapture={(e) => e.key === "Tab" && e.stopPropagation()}>
           <Form.Item
             name="tags"

@@ -20,7 +20,6 @@ import VoteControl from "./VoteControl";
 
 const PAGE_SIZE = 10;
 
-// Small round avatar used by the comment box and every comment.
 function UserAvatar({ user, size }) {
   return (
     <Avatar
@@ -33,17 +32,15 @@ function UserAvatar({ user, size }) {
   );
 }
 
-// Which page to ask for next, worked out from how many items are already on screen.
-// Counting a page forward ("page + 1") breaks after a delete: everything after the deleted
-// item moves up one place, so one item would never be loaded. Starting from what we have,
-// and skipping ids we already show, can only repeat an item (and drop it), never skip one.
+// Next page based on how many items we already have, not a page counter.
+// After a delete everything shifts up by one, so "page + 1" would skip an item.
+// This way we may refetch one we have (deduped by id) but never miss one.
 function nextPageFor(loadedCount) {
   return Math.floor(loadedCount / PAGE_SIZE) + 1;
 }
 
-// One comment: avatar, name (+ "author" badge), time, Markdown body, then actions
-// (votes, Reply, Delete) and its replies. Replies are CommentItems too, so this component
-// renders itself for each reply (recursion), however deep the conversation goes.
+// A single comment with its actions and replies.
+// Replies render as CommentItem too, so threads can nest to any depth.
 function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountChange, refreshCount }) {
   const { user } = useAuth();
   const { message } = App.useApp();
@@ -64,7 +61,7 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
   const isModerator = user?.role === "ADMIN" || user?.role === "SUPERADMIN";
   const canDelete = user && (user.id === comment.author.id || isModerator);
 
-  // Loads direct replies: the first page (first = true), or the next one after those shown.
+  // first = true reloads from page 1, otherwise loads the next page
   async function loadReplies(first) {
     setLoadingReplies(true);
     try {
@@ -105,7 +102,7 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
       setReplyTotal((t) => t + 1);
       onCountChange(1);
       if (!repliesLoaded) {
-        await loadReplies(true); // first time: load the replies (the new one is included)
+        await loadReplies(true); // not loaded yet: this fetch includes the new reply
       } else {
         setReplies((prev) => [...prev, res.data.comment]);
         setShowReplies(true);
@@ -122,14 +119,13 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
     try {
       await api.delete(`/api/comments/${comment.id}`);
       message.success("Comment deleted");
-      onDeleted(comment.id); // the parent removes it from its list
+      onDeleted(comment.id);
     } catch (err) {
       message.error(errorMessage(err));
       setDeleting(false);
     }
   }
 
-  // A reply of this comment was deleted.
   function removeReply(id) {
     setReplies((prev) => prev.filter((r) => r.id !== id));
     setReplyTotal((t) => t - 1);
@@ -196,7 +192,7 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
           </Flex>
         )}
 
-        {/* "View 3 replies" / "Hide replies" */}
+        {/* View / Hide replies */}
         {replyTotal > 0 && (
           <Button
             type="link"
@@ -210,7 +206,7 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
           </Button>
         )}
 
-        {/* The replies, indented with a line on the left */}
+        {/* replies, indented */}
         {showReplies && replies.length > 0 && (
           <Flex
             vertical
@@ -247,7 +243,7 @@ function CommentItem({ comment, postId, postAuthorId, depth, onDeleted, onCountC
   );
 }
 
-// The comments card under a post: count, a box to write a comment, the list, "Load more".
+// Comments card under a post.
 export default function CommentsSection({ postId, postAuthorId, initialCount }) {
   const { user } = useAuth();
   const { message } = App.useApp();
@@ -255,16 +251,15 @@ export default function CommentsSection({ postId, postAuthorId, initialCount }) 
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [comments, setComments] = useState([]); // top-level comments loaded so far
-  const [total, setTotal] = useState(0); // how many top-level comments exist
-  const [count, setCount] = useState(initialCount); // all comments incl. replies, for the heading
+  const [comments, setComments] = useState([]); // top-level only
+  const [total, setTotal] = useState(0);
+  const [count, setCount] = useState(initialCount); // includes replies (for the heading)
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState("");
   const [posting, setPosting] = useState(false);
 
-  // First page, oldest first. Runs again if you open a different post.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- show the spinner again each time a new request starts
     setLoading(true);
@@ -279,14 +274,13 @@ export default function CommentsSection({ postId, postAuthorId, initialCount }) 
       .finally(() => setLoading(false));
   }, [postId, user?.id]); // reload after login/logout so your votes show
 
-  // "Load more" adds the next page to the end of the list instead of replacing it.
   async function loadMore() {
     setLoadingMore(true);
     try {
       const res = await api.get(`/api/posts/${postId}/comments`, {
         params: { page: nextPageFor(comments.length), limit: PAGE_SIZE },
       });
-      // Skip any comment already shown (one you just posted, or one that moved up after a delete).
+      // skip ones already shown (just posted, or shifted up after a delete)
       setComments((prev) => {
         const shown = new Set(prev.map((c) => c.id));
         return [...prev, ...res.data.data.filter((c) => !shown.has(c.id))];
@@ -305,20 +299,20 @@ export default function CommentsSection({ postId, postAuthorId, initialCount }) 
     setPosting(true);
     try {
       const res = await api.post(`/api/posts/${postId}/comments`, { body });
-      // Oldest first, so the new comment goes at the end.
+      // list is oldest first, so append
       setComments((prev) => [...prev, res.data.comment]);
       setTotal((t) => t + 1);
       setCount((c) => c + 1);
       setDraft("");
       message.success("Comment posted");
     } catch (err) {
-      message.error(errorMessage(err)); // e.g. too many comments in a minute (429)
+      message.error(errorMessage(err)); // e.g. 429 rate limit
     } finally {
       setPosting(false);
     }
   }
 
-  // A delete also removes all replies under it, so ask the server for the true total.
+  // replies were deleted with it, so refetch the real total
   function refreshCount() {
     api
       .get(`/api/posts/${postId}`)
@@ -326,7 +320,6 @@ export default function CommentsSection({ postId, postAuthorId, initialCount }) 
       .catch(() => {}); // keep the old number if this fails
   }
 
-  // A top-level comment was deleted.
   function removeComment(id) {
     setComments((prev) => prev.filter((c) => c.id !== id));
     setTotal((t) => t - 1);
@@ -342,7 +335,7 @@ export default function CommentsSection({ postId, postAuthorId, initialCount }) 
           <MessageOutlined style={{ color: "#0F766E" }} /> {count} {count === 1 ? "comment" : "comments"}
         </Typography.Title>
 
-        {/* Write a comment (logged in) or a prompt to sign in (visitor) */}
+        {/* comment box, or a sign-in prompt for visitors */}
         {user ? (
           <Flex gap={12}>
             {!isPhone && <UserAvatar user={user} size={36} />}

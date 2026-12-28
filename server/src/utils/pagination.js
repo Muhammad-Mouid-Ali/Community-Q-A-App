@@ -1,22 +1,6 @@
-// Shared pagination for every list endpoint.
-//
-// Usage in a controller:
-//   const { getPagination, paginate } = require('../utils/pagination');
-//
-//   // Easiest: let paginate run the query and the count for you.
-//   const result = await paginate(prisma.post, req.query, {
-//     where: { authorId: 3 },
-//     orderBy: { createdAt: 'desc' },
-//     select: { id: true, title: true },
-//   });
-//   res.json(result); // { data, page, limit, total, totalPages }
-//
-//   // Or by hand, when the query needs something paginate can't do:
-//   const p = getPagination(req.query);
-//   const where = { authorId: 3 };
-//   const rows = await prisma.post.findMany({ where, orderBy: { createdAt: 'desc' }, skip: p.skip, take: p.take });
-//   const total = await prisma.post.count({ where });
-//   res.json(buildPage(rows, total, p));
+// Pagination shared by all list endpoints.
+// Usually: res.json(await paginate(prisma.post, req.query, { where, orderBy }))
+// For custom queries use getPagination() for skip/take and buildPage() for the response.
 
 const prisma = require('../config/db');
 
@@ -40,8 +24,8 @@ function getPagination(query = {}) {
   return {
     page,
     limit,
-    skip: (page - 1) * limit, // rows to jump over: page 3 with limit 10 skips 20
-    take: limit, // rows to return
+    skip: (page - 1) * limit,
+    take: limit,
   };
 }
 

@@ -13,7 +13,7 @@ createRoot(document.getElementById("root")).render(
     <ConfigProvider theme={theme}>
       <AntApp>
         <AuthProvider>
-          {/* Inside AuthProvider, because it needs to know who is logged in */}
+          {/* needs the user, so it goes inside AuthProvider */}
           <NotificationsProvider>
             <RouterProvider router={router} />
           </NotificationsProvider>

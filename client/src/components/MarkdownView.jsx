@@ -1,17 +1,15 @@
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-// How some Markdown elements are drawn. Links open in a new tab (so readers don't lose the post),
-// and images load only when scrolled near. `node` is extra info react-markdown passes; we drop it
-// by pulling it out of props (eslint.config.js allows this with ignoreRestSiblings).
+// Links open in a new tab, images load lazily.
+// `node` is pulled out so it doesn't end up as a DOM attribute.
 const components = {
   a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
   img: ({ node, ...props }) => <img {...props} loading="lazy" />,
 };
 
-// Shows Markdown text: used by the post page, comments and the editor's Preview.
-// remark-gfm adds GitHub-style extras: tables, ~~strikethrough~~, task lists, bare links.
-// react-markdown builds React elements, never raw HTML, so a post can't inject scripts.
+// Renders post/comment Markdown. remark-gfm adds tables, strikethrough and task lists.
+// react-markdown doesn't render raw HTML, so posts can't inject scripts.
 export default function MarkdownView({ children, small = false }) {
   return (
     <div className={small ? "markdown markdown-small" : "markdown"}>

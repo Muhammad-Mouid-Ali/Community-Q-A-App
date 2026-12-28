@@ -16,15 +16,15 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Fired when the server says our saved token is no longer valid (expired, or the account is gone).
-// AuthContext listens for it and signs the user out with a message.
+// Fired when the saved token stops working (expired or account deleted).
+// AuthContext listens for it and signs the user out.
 export const SESSION_EXPIRED_EVENT = "askhive:session-expired";
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // A 401 on a request that carried a token means the session is over.
-    // (A 401 without a token, e.g. a wrong password on login, is just a normal error.)
+    // Only a 401 on a request that sent a token means the session is over.
+    // A wrong password on login is also a 401, but no token was sent.
     if (error.response?.status === 401 && error.config?.headers?.Authorization) {
       localStorage.removeItem(TOKEN_KEY);
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));

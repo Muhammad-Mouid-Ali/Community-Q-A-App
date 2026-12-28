@@ -2,7 +2,6 @@ import { useNavigate } from "react-router";
 import { Button, Card, Result } from "antd";
 import { HomeOutlined } from "@ant-design/icons";
 
-// Shown for any URL the router doesn't know (the "*" route), inside the normal header and menu.
 export default function NotFoundPage() {
   const navigate = useNavigate();
   return (

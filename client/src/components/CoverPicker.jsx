@@ -7,23 +7,19 @@ import { fileUrl } from "../api/client";
 const MAX_BYTES = 2 * 1024 * 1024; // 2 MB
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-// Picks a cover photo. A form control like MarkdownEditor: Form.Item passes `value` and `onChange`.
-//   value = null          no cover
-//         = File          a photo picked on this computer, not uploaded yet
-//         = "/uploads/…"  the post's current cover (used by the Edit page)
-// Nothing is uploaded here: the page uploads the File after the post is saved.
-// canRemoveSaved=false hides Remove for a cover that is already saved (the API can replace a cover
-// but has no way to delete one).
+// Cover photo field (used through Form.Item, so it gets value/onChange).
+//   value: null = no cover, File = picked but not uploaded yet, "/uploads/..." = saved cover
+// The page uploads the file after the post itself is saved.
+// canRemoveSaved=false hides Remove for a saved cover, since the API can't delete one.
 export default function CoverPicker({ value, onChange, canRemoveSaved = true }) {
   const { message } = App.useApp();
   const isFile = value instanceof File;
 
-  // A temporary browser address for the picked file, so we can preview it before uploading.
-  // It is created inside the effect and freed in its cleanup, so each address is released
-  // when the file changes or the form closes (and React's StrictMode double run stays correct).
+  // Object URL for the preview. Created and revoked inside the effect so it also
+  // survives StrictMode's double run (doing it in useMemo broke the preview).
   const [objectUrl, setObjectUrl] = useState(null);
   useEffect(() => {
-    if (!isFile) return; // a saved cover (a path) or nothing: previewUrl below ignores objectUrl
+    if (!isFile) return; // previewUrl ignores objectUrl in this case
     const url = URL.createObjectURL(value);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the preview address comes from the browser (an outside system), so it is set here
     setObjectUrl(url);
@@ -32,8 +28,7 @@ export default function CoverPicker({ value, onChange, canRemoveSaved = true }) 
 
   const previewUrl = isFile ? objectUrl : value ? fileUrl(value) : null;
 
-  // Called by Upload when a file is chosen or dropped. Returning false stops antd
-  // from uploading it by itself; we only keep the File in the form.
+  // Returning false stops antd's own upload; we just keep the File in the form.
   function beforeUpload(file) {
     if (!TYPES.includes(file.type)) {
       message.error("Please choose a JPG, PNG or WebP image.");
@@ -54,7 +49,6 @@ export default function CoverPicker({ value, onChange, canRemoveSaved = true }) 
     maxCount: 1,
   };
 
-  // Empty state: a drag-and-drop area.
   if (!value) {
     return (
       <Upload.Dragger {...uploadProps} style={{ background: "#FAFCFB" }}>
@@ -67,7 +61,6 @@ export default function CoverPicker({ value, onChange, canRemoveSaved = true }) 
     );
   }
 
-  // A photo is chosen (or the post already has one): 16:9 preview plus details and buttons.
   return (
     <Flex wrap gap={16} align="center" style={{ padding: 12, border: "1px solid #E4E7E4", borderRadius: 12 }}>
       <div

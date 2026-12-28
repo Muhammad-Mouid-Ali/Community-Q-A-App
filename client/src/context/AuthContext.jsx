@@ -7,9 +7,9 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const { message } = App.useApp();
   const [user, setUser] = useState(null);
-  const userRef = useRef(user); // the latest user, readable inside event listeners
+  const userRef = useRef(user); // for the event listener below
   useEffect(() => {
-    userRef.current = user; // refs are updated after rendering, not during it
+    userRef.current = user;
   }, [user]);
   const [loading, setLoading] = useState(() =>
     Boolean(localStorage.getItem(TOKEN_KEY)),
@@ -32,31 +32,29 @@ export function AuthProvider({ children }) {
     setUser(null);
   }
 
-  // Reloads the logged-in user from the server, e.g. after an admin changed your role.
+  // e.g. after a role change
   const refreshUser = useCallback(() => {
     if (!localStorage.getItem(TOKEN_KEY)) return Promise.resolve();
     return api
       .get("/api/auth/me")
       .then((res) => setUser(res.data.user))
-      .catch(() => {}); // a 401 is handled by the session-expired listener below
+      .catch(() => {}); // 401s are handled by the session-expired listener
   }, []);
 
-  // On page load: restore the session from the saved token.
+  // restore the session on page load
   useEffect(() => {
     if (!localStorage.getItem(TOKEN_KEY)) return;
     api
       .get("/api/auth/me")
       .then((res) => setUser(res.data.user))
       .catch((err) => {
-        // Only a 401 means the token is bad. If the server is just unreachable,
-        // keep the token: a reload once the server is back signs you in again.
+        // only drop the token on a 401, not when the server is just down
         if (err.response?.status === 401) logout();
       })
       .finally(() => setLoading(false));
   }, []);
 
-  // Any request that comes back 401 with our token: sign out and say why.
-  // Protected pages then send you to the login page by themselves (ProtectedRoute).
+  // Token rejected somewhere: sign out. ProtectedRoute handles the redirect.
   useEffect(() => {
     function onExpired() {
       if (userRef.current) message.warning("Your session has expired. Please sign in again.");
@@ -73,7 +71,7 @@ export function AuthProvider({ children }) {
     login,
     logout,
     register,
-    setUser, // lets the Profile page show a new username or avatar everywhere at once
+    setUser, // Profile page updates the header with this
     refreshUser,
   };
 

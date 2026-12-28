@@ -67,8 +67,6 @@ async function login(req, res) {
     select: { ...publicUserFields, passwordHash: true },
   });
 
-  // bcrypt.compare hashes the typed password with the salt stored inside the
-  // hash and checks whether the results match.
   const passwordOk = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
   if (!user || !passwordOk) {
     throw new HttpError(401, INVALID_LOGIN);
@@ -76,7 +74,6 @@ async function login(req, res) {
 
   const token = signToken(user);
 
-  // Take passwordHash out before sending the user back.
   const { passwordHash, ...safeUser } = user;
   res.json({ token, user: safeUser });
 }

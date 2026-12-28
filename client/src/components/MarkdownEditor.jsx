@@ -14,28 +14,27 @@ import {
 } from "@ant-design/icons";
 import MarkdownView from "./MarkdownView";
 
-// A small Markdown editor: Write / Preview tabs, a toolbar, and a text area.
-// It works as an antd form control: Form.Item gives it `value` and `onChange`,
-// so PostForm can use it exactly like an Input (rules and all).
+// Markdown editor with Write/Preview and a small toolbar.
+// Takes value/onChange so it works inside Form.Item like any input.
 export default function MarkdownEditor({ value = "", onChange, id, placeholder, minRows = 8 }) {
   const [mode, setMode] = useState("write");
   const textAreaRef = useRef(null);
 
-  // The real DOM <textarea> inside antd's TextArea (needed to read and set the selection).
+  // antd wraps the textarea; we need the DOM node for the selection
   function getTextArea() {
     const ref = textAreaRef.current;
     return ref?.resizableTextArea?.textArea ?? ref?.nativeElement ?? null;
   }
 
-  // Puts `before` and `after` around the selected text, e.g. **bold**.
-  // With nothing selected, it inserts `placeholder` and selects it so you can type over it.
+  // Wraps the selection, e.g. **bold**. With no selection it inserts `fallback`
+  // and selects it so you can type over it.
   function wrap(before, after, fallback) {
     const el = getTextArea();
     const start = el ? el.selectionStart : value.length;
     const end = el ? el.selectionEnd : value.length;
     const selected = value.slice(start, end) || fallback;
     onChange?.(value.slice(0, start) + before + selected + after + value.slice(end));
-    // Wait for React to show the new text, then select the inner part again.
+    // wait for the re-render before restoring the selection
     requestAnimationFrame(() => {
       const ta = getTextArea();
       if (!ta) return;
@@ -44,7 +43,7 @@ export default function MarkdownEditor({ value = "", onChange, id, placeholder, 
     });
   }
 
-  // Adds `prefix` at the start of the current line, e.g. "## " or "- ".
+  // Adds a prefix to the current line ("## ", "- ", ...)
   function prefixLine(prefix) {
     const el = getTextArea();
     const cursor = el ? el.selectionStart : value.length;
@@ -58,9 +57,8 @@ export default function MarkdownEditor({ value = "", onChange, id, placeholder, 
     });
   }
 
-  // The toolbar. Each button is plain data (what to insert); runTool() does the inserting
-  // when it is clicked. Keeping the ref-reading code out of this list lets React's lint rules
-  // see that the text area is only touched in click handlers, never while drawing.
+  // Toolbar buttons are plain data; runTool() does the work on click.
+  // (Putting the handlers in this array made the react-hooks lint think refs were read during render.)
   const tools = [
     { label: "Heading", icon: <FontSizeOutlined />, prefix: "## " },
     { label: "Bold", icon: <BoldOutlined />, wrap: ["**", "**", "bold text"] },
@@ -69,7 +67,7 @@ export default function MarkdownEditor({ value = "", onChange, id, placeholder, 
     { label: "Numbered list", icon: <OrderedListOutlined />, prefix: "1. " },
     { label: "Code block", icon: <CodeOutlined />, wrap: ["\n```\n", "\n```\n", "your code"] },
     { label: "Link", icon: <LinkOutlined />, wrap: ["[", "](https://)", "link text"] },
-    // An image from the web: paste its address in place of https://
+    // no body-image upload on the server, so this inserts a link
     { label: "Image (paste a link)", icon: <PictureOutlined />, wrap: ["![", "](https://)", "image description"] },
   ];
 
@@ -80,8 +78,7 @@ export default function MarkdownEditor({ value = "", onChange, id, placeholder, 
 
   return (
     <div style={{ border: "1px solid #D9DEDA", borderRadius: 12, overflow: "hidden", background: "#fff" }}>
-      {/* Toolbar */}
-      <Flex
+            <Flex
         wrap
         align="center"
         gap={2}
@@ -111,7 +108,7 @@ export default function MarkdownEditor({ value = "", onChange, id, placeholder, 
         ))}
       </Flex>
 
-      {/* Write: the text area. Preview: the same Markdown renderer the post page uses. */}
+      {/* preview uses the same renderer as the post page */}
       {mode === "write" ? (
         <Input.TextArea
           ref={textAreaRef}

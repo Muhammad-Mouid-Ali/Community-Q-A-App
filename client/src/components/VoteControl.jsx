@@ -5,11 +5,9 @@ import { ArrowDownOutlined, ArrowUpOutlined } from "@ant-design/icons";
 import api, { errorMessage } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
-// Up/down voting for a post (and later a comment).
-//   url      where to send the vote, e.g. "/api/posts/7/vote"
-//   score    starting score; myVote: 1, -1, 0, or null for a visitor
-//   variant  "pill"   = small horizontal pill (Home cards)
-//            "column" = big round buttons stacked (post page). Pass direction="row" for phones.
+// Up/down votes for a post or comment.
+//   variant "pill" for cards, "column" for the post page (direction="row" on phones)
+//   myVote: 1, -1, 0, or null for a visitor
 export default function VoteControl({ url, score: initialScore, myVote: initialVote, variant = "pill", direction = "column" }) {
   const { user } = useAuth();
   const { message } = App.useApp();
@@ -18,9 +16,8 @@ export default function VoteControl({ url, score: initialScore, myVote: initialV
   const [score, setScore] = useState(initialScore);
   const [storedVote, setMyVote] = useState(initialVote ?? 0);
 
-  // When the page reloads the data (e.g. after you log in), start again from the new values.
-  // React's recommended way: compare with the props we saw last time, right here during render
-  // (no effect, so there is no extra render showing the old numbers first).
+  // Reset when the parent refetches (e.g. after login). Done during render, which is
+  // what the React docs suggest instead of syncing props in an effect.
   const [seen, setSeen] = useState({ initialScore, initialVote });
   if (seen.initialScore !== initialScore || seen.initialVote !== initialVote) {
     setSeen({ initialScore, initialVote });
@@ -28,21 +25,19 @@ export default function VoteControl({ url, score: initialScore, myVote: initialV
     setMyVote(initialVote ?? 0);
   }
 
-  // Logged out: never highlight an arrow, even before the page has reloaded.
+  // don't show the old vote right after logout
   const myVote = user ? storedVote : 0;
   const [saving, setSaving] = useState(false);
 
   async function vote(value) {
     if (!user) {
-      // Visitors are sent to sign in, then brought back here.
       message.info("Sign in to vote");
       navigate("/login", { state: { from: location.pathname + location.search } });
       return;
     }
-    if (saving) return; // ignore double clicks while a vote is on its way
+    if (saving) return; // ignore double clicks
 
-    // Optimistic update: show the result straight away, before the server answers.
-    // Same arrow again = undo; the other arrow = switch.
+    // optimistic update; clicking the same arrow again removes the vote
     const before = { score, myVote };
     const nextVote = myVote === value ? 0 : value;
     setMyVote(nextVote);
@@ -51,11 +46,11 @@ export default function VoteControl({ url, score: initialScore, myVote: initialV
     setSaving(true);
     try {
       const res = await api.post(url, { value });
-      // The server's numbers are the truth (someone else may have voted meanwhile).
+      // use the server's numbers, others may have voted too
       setScore(res.data.score);
       setMyVote(res.data.myVote);
     } catch (err) {
-      // Put things back the way they were and say why.
+      // roll back
       setScore(before.score);
       setMyVote(before.myVote);
       message.error(errorMessage(err));
@@ -96,7 +91,7 @@ export default function VoteControl({ url, score: initialScore, myVote: initialV
     );
   }
 
-  // "column": the design's big round buttons. Selected = teal (up) or red (down) outline and fill.
+  // "column": big round buttons, teal for up / red for down when selected
   const bigButton = (active, color, bg) => ({
     width: 42,
     height: 42,

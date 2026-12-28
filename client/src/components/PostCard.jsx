@@ -12,7 +12,7 @@ import { useScreen } from "../hooks/useScreen";
 import VoteControl from "./VoteControl";
 import { markdownToText } from "../utils/markdownText";
 
-// Lets dayjs print relative times like "2 hours ago".
+// for "2 hours ago"
 dayjs.extend(relativeTime);
 
 export default function PostCard({ post }) {
@@ -25,7 +25,7 @@ export default function PostCard({ post }) {
       ? "Be the first to comment"
       : `${post.commentCount} comment${post.commentCount === 1 ? "" : "s"}`;
 
-  // The cover: 200px wide on the right on laptop/tablet, full width on top on phones.
+  // cover: right side on laptop/tablet, full width on top on phones
   const cover = post.coverImageUrl && (
     <NavLink
       to={postUrl}
@@ -46,13 +46,11 @@ export default function PostCard({ post }) {
 
   return (
     <Card hoverable className="post-card" styles={{ body: { padding: isPhone ? 16 : 20 } }}>
-      {/* Phones stack everything in one column with the cover first */}
-      <Flex vertical={isPhone} gap={isPhone ? 12 : 20}>
+            <Flex vertical={isPhone} gap={isPhone ? 12 : 20}>
         {isPhone && cover}
 
         <Flex vertical gap={10} style={{ flex: 1, minWidth: 0 }}>
-          {/* Author row */}
-          <Flex wrap align="center" gap={8} style={{ fontSize: 13 }}>
+                    <Flex wrap align="center" gap={8} style={{ fontSize: 13 }}>
             <Avatar
               size={28}
               src={post.author.avatarUrl ? fileUrl(post.author.avatarUrl) : undefined}
@@ -67,7 +65,7 @@ export default function PostCard({ post }) {
             </Typography.Text>
           </Flex>
 
-          {/* Title: turns teal on card hover (see .post-card:hover in index.css) */}
+          {/* hover colour is in index.css (.post-card:hover) */}
           <NavLink to={postUrl}>
             <Typography.Title
               level={5}
@@ -92,8 +90,7 @@ export default function PostCard({ post }) {
 
           <Divider style={{ margin: "2px 0 0" }} />
 
-          {/* Action bar: vote pill, comments, Read post */}
-          <Flex wrap align="center" gap={8}>
+                    <Flex wrap align="center" gap={8}>
             <VoteControl url={`/api/posts/${post.id}/vote`} score={post.score} myVote={post.myVote} />
 
             <Button shape="round" size="small" icon={<MessageOutlined />} onClick={() => navigate(postUrl)} style={{ height: 32 }}>

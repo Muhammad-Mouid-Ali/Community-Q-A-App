@@ -12,7 +12,7 @@ const steps = [
   "Pick tags people actually follow.",
 ];
 
-// Right-hand cards from the design: tips and a Markdown cheat sheet.
+// side cards: tips and a Markdown cheat sheet
 function AskRail() {
   return (
     <>
@@ -69,7 +69,6 @@ export default function AskPage() {
   const { message } = App.useApp();
   const { isPhone, isTablet } = useScreen();
 
-  // PostForm calls this with clean { title, body, tags }.
   async function createPost({ title, body, tags, cover }) {
     let post;
     try {
@@ -77,18 +76,17 @@ export default function AskPage() {
       post = res.data.post;
     } catch (err) {
       message.error(errorMessage(err));
-      throw err; // let PostForm show field errors from the server
+      throw err; // PostForm shows field errors
     }
 
-    // The cover needs the new post's id, so it is uploaded second.
-    // Files go as multipart/form-data, in the field "image" that the server expects.
+    // cover needs the post id, so it goes second (multipart field "image")
     if (cover instanceof File) {
       const data = new FormData();
       data.append("image", cover);
       try {
         await api.post(`/api/posts/${post.id}/cover`, data);
       } catch (err) {
-        // The post itself is saved, so don't block: say what went wrong and carry on.
+        // the post is already saved, so just warn
         message.warning(`Question posted, but the cover photo failed: ${errorMessage(err)}`);
         navigate(`/posts/${post.id}`, { replace: true });
         return;

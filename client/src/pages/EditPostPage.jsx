@@ -7,7 +7,6 @@ import PostForm from "../components/PostForm";
 import { useAuth } from "../context/AuthContext";
 import { useScreen } from "../hooks/useScreen";
 
-// /posts/:id/edit: loads the post, then shows the same PostForm as Ask, filled in.
 export default function EditPostPage() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -41,7 +40,7 @@ export default function EditPostPage() {
   }
   if (error) return <Alert type="error" title={error} />;
 
-  // Same rule as the server: the author or the superadmin may edit.
+  // author or superadmin, same as the server
   const isMine = user.id === post.author.id;
   if (!isMine && user.role !== "SUPERADMIN") {
     return (
@@ -55,7 +54,7 @@ export default function EditPostPage() {
   }
 
   async function savePost({ title, body, tags, cover }) {
-    // Only send what changed. PATCH means "update these fields, leave the rest".
+    // only send changed fields
     const changes = {};
     if (title !== post.title) changes.title = title;
     if (body !== post.body) changes.body = body;
@@ -66,11 +65,11 @@ export default function EditPostPage() {
         await api.patch(`/api/posts/${post.id}`, changes);
       } catch (err) {
         message.error(errorMessage(err));
-        throw err; // PostForm shows field errors
+        throw err;
       }
     }
 
-    // A new photo was picked: upload it (this replaces the old cover on the server).
+    // new cover picked; the server replaces the old file
     if (cover instanceof File) {
       const data = new FormData();
       data.append("image", cover);
@@ -104,7 +103,7 @@ export default function EditPostPage() {
         initialValues={{ title: post.title, body: post.body, tags: post.tags, cover: post.coverImageUrl }}
         submitLabel="Save changes"
         onSubmit={savePost}
-        // The author and the superadmin may replace the cover; a saved cover can't be removed (no API for it).
+        // no API to delete a cover, only replace it
         cover="replace"
       />
     </Flex>

@@ -9,14 +9,12 @@ import { useScreen } from "../hooks/useScreen";
 
 const PAGE_SIZE = 20;
 
-// What each notification type says, and the little icon on the avatar.
 const KINDS = {
   post_comment: { action: "commented on your post", icon: <MessageOutlined />, color: "#0F766E" },
   comment_reply: { action: "replied to your comment on", icon: <RollbackOutlined />, color: "#F59E0B" },
   role_change: { action: "changed your role", icon: <CrownOutlined />, color: "#92400E" },
 };
 
-// "Today", "Yesterday" or "Earlier", like the design's groups.
 function groupLabel(date) {
   const d = dayjs(date);
   if (d.isSame(dayjs(), "day")) return "Today";
@@ -24,10 +22,9 @@ function groupLabel(date) {
   return "Earlier";
 }
 
-// One row. Unread rows have a soft teal background and a dot on the right.
 function NotificationRow({ n, onOpen }) {
   const kind = KINDS[n.type] ?? KINDS.post_comment;
-  const who = n.actor?.username ?? "Someone"; // the actor may have been deleted
+  const who = n.actor?.username ?? "Someone"; // actor can be a deleted user
   return (
     <div
       role="button"
@@ -43,8 +40,7 @@ function NotificationRow({ n, onOpen }) {
         borderBottom: "1px solid #EEF0EE",
       }}
     >
-      {/* Avatar with a small type icon in the corner */}
-      {/* inline-flex + fixed size: the wrapper is exactly the avatar, so the icon sits on its corner */}
+            {/* fixed size so the type icon sits on the avatar's corner */}
       <span style={{ position: "relative", flexShrink: 0, display: "inline-flex", width: 42, height: 42 }}>
         <Avatar
           size={42}
@@ -126,13 +122,12 @@ export default function NotificationsPage() {
       .then((res) => {
         setItems(res.data.data);
         setTotal(res.data.total);
-        setUnreadCount(res.data.unreadCount); // keep every badge in sync with what we see
+        setUnreadCount(res.data.unreadCount);
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
   }, [filter, page, setUnreadCount]);
 
-  // Clicking a row: mark it read (if needed), then open the post it is about.
   async function openNotification(n) {
     if (!n.isRead) {
       try {
@@ -152,7 +147,6 @@ export default function NotificationsPage() {
     try {
       await api.patch("/api/notifications/read-all");
       setUnreadCount(0);
-      // In the Unread view everything just disappears; in All they all turn read.
       setItems((prev) => (filter === "unread" ? [] : prev.map((x) => ({ ...x, isRead: true }))));
       if (filter === "unread") setTotal(0);
       message.success("All caught up");
@@ -164,7 +158,7 @@ export default function NotificationsPage() {
   }
 
   function changeFilter(key) {
-    setSearchParams(key === "unread" ? { filter: "unread" } : {}); // also resets page to 1
+    setSearchParams(key === "unread" ? { filter: "unread" } : {}); // drops ?page too
   }
 
   function changePage(p) {
@@ -175,7 +169,7 @@ export default function NotificationsPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  // Group the current page into Today / Yesterday / Earlier, keeping the newest-first order.
+  // group into Today / Yesterday / Earlier (list is already newest first)
   const groups = [];
   for (const n of items) {
     const label = groupLabel(n.createdAt);

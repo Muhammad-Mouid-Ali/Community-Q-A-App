@@ -2,48 +2,42 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import api from "../api/client";
 import { useAuth } from "./AuthContext";
 
-// Shares one number, "how many unread notifications do I have", with every component
-// (header bell, left menu, phone tab bar, and the Notifications page in Step 2).
+// Unread notification count, shared by the bell, menus and the Notifications page.
 const NotificationsContext = createContext(null);
 
-const POLL_MS = 30000; // ask the server again every 30 seconds
+const POLL_MS = 30000;
 
 export function NotificationsProvider({ children }) {
   const { user, refreshUser } = useAuth();
-  const userId = user?.id; // only restart polling when a different person logs in
+  const userId = user?.id; // restart polling only when the user changes
   const [unreadCount, setUnreadCount] = useState(0);
   const lastCount = useRef(0);
 
-  // useCallback keeps the same function between renders, so effects that use it
-  // don't restart on every render.
   const refreshUnread = useCallback(() => {
     if (!userId) return;
     api
       .get("/api/notifications/unread-count")
       .then((res) => {
         const count = res.data.unreadCount;
-        // Something new arrived. It might be a role change, so reload who we are:
-        // a new admin gets the Admin menu without refreshing the page.
+        // could be a role change notification, so refresh the user too
         if (count > lastCount.current) refreshUser();
         lastCount.current = count;
         setUnreadCount(count);
       })
-      .catch(() => {}); // keep the last number if the server is briefly unreachable
+      .catch(() => {}); // keep the old count if the request fails
   }, [userId, refreshUser]);
 
   useEffect(() => {
     if (!userId) {
-      lastCount.current = 0; // logged out (the badge shows 0, see the value below)
+      lastCount.current = 0;
       return;
     }
-    refreshUnread(); // straight away after login / page load
+    refreshUnread();
 
-    // There are no push messages from the server, so we "poll": ask again every 30 s...
+    // no websockets, so poll, and also check when the tab gets focus again
     const timer = setInterval(refreshUnread, POLL_MS);
-    // ...and also when you come back to this browser tab.
     window.addEventListener("focus", refreshUnread);
 
-    // Cleanup: stop the timer and the listener on logout or when the app closes.
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", refreshUnread);
@@ -51,7 +45,7 @@ export function NotificationsProvider({ children }) {
   }, [userId, refreshUnread]);
 
   return (
-    // Logged out: always 0, so no badge, whatever the last count was.
+    // always 0 when logged out
     <NotificationsContext.Provider value={{ unreadCount: userId ? unreadCount : 0, setUnreadCount, refreshUnread }}>
       {children}
     </NotificationsContext.Provider>

@@ -1,12 +1,8 @@
 import { Grid } from "antd";
 
-// Which layout to show, using the design's breakpoints:
-//   phone   = below 768px  (antD's "md" breakpoint)
-//   tablet  = 768px to 991px (below antD's "lg")
-//   laptop  = 992px and wider
-// Grid.useBreakpoint() re-renders the component whenever the window crosses a breakpoint.
-// On the very first render it is still {}, so we compare with `=== false` to treat
-// "not measured yet" as laptop instead of flashing the phone layout.
+// phone < 768px (antd md), tablet 768-991px, laptop >= 992px (antd lg)
+// useBreakpoint() returns {} on the first render, hence the `=== false` checks:
+// otherwise the phone layout would flash before the laptop one.
 export function useScreen() {
   const screens = Grid.useBreakpoint();
   const isPhone = screens.md === false;

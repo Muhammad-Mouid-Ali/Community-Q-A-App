@@ -1,5 +1,4 @@
-// The AskHive mark from the design canvas: a hexagon with a question mark.
-// variant="light" is the white version used on the teal sign-in panel.
+// AskHive logo. variant="light" is for the teal sign-in panel.
 export default function Logo({ size = 34, variant = "default" }) {
   const light = variant === "light";
   return (

@@ -9,8 +9,7 @@ import { useScreen } from "../hooks/useScreen";
 
 const PAGE_SIZE = 10;
 
-// Your own posts, newest first. Same cards and pagination as Home,
-// using the new ?author= filter of GET /api/posts.
+// Uses GET /api/posts?author=<username>
 export default function MyPostsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -35,7 +34,7 @@ export default function MyPostsPage() {
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [user.username, page]); // reloads if you rename yourself on the Profile page
+  }, [user.username, page]); // username can change on the Profile page
 
   function changePage(p) {
     setSearchParams(p === 1 ? {} : { page: String(p) });

@@ -21,9 +21,8 @@ import VoteControl from "../components/VoteControl";
 import CommentsSection from "../components/CommentsSection";
 import { useAuth } from "../context/AuthContext";
 
-// Right-hand cards: who wrote the post, and a note about notifications.
-// The API only gives us the author's name, avatar and role (there is no public profile endpoint),
-// so the card shows those, plus a link to your own profile when it's your post.
+// Side cards. There's no public profile endpoint, so the author card only has
+// name, avatar and role.
 function PostRail({ author, isMine }) {
   const isAdmin = author.role === "ADMIN" || author.role === "SUPERADMIN";
   return (
@@ -84,8 +83,6 @@ export default function PostPage() {
   const [error, setError] = useState(null);
   const [notFound, setNotFound] = useState(false);
 
-  // Load the post. [id] makes it reload when you go from one post to another,
-  // because React keeps the same PostPage component and only the URL changes.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- show the spinner again each time a new request starts
     setLoading(true);
@@ -99,9 +96,8 @@ export default function PostPage() {
         else setError(errorMessage(err));
       })
       .finally(() => setLoading(false));
-  }, [id, user?.id]); // reload after login/logout so your vote shows
+  }, [id, user?.id]); // user: refetch myVote after login/logout
 
-  // Early returns: each special state gets its own screen, so below this point `post` always exists.
   if (loading) {
     return (
       <Flex justify="center" style={{ padding: 48 }}>
@@ -122,7 +118,7 @@ export default function PostPage() {
   if (error) return <Alert type="error" title={error} />;
 
   const coverUrl = post.coverImageUrl ? fileUrl(post.coverImageUrl) : null;
-  // More than a minute between created and updated means the author edited it.
+  // ignore the few ms between createdAt and updatedAt on create
   const votes = (
     <VoteControl
       url={`/api/posts/${post.id}/vote`}
@@ -132,8 +128,7 @@ export default function PostPage() {
       direction={isPhone ? "row" : "column"}
     />
   );
-  // Same rules as the server (the role table): only the author or the superadmin
-  // may edit or delete a post. Admins can delete comments, not other people's posts.
+  // role table: author or superadmin. Admins can delete comments, not posts.
   const isMine = user?.id === post.author.id;
   const canEdit = isMine || user?.role === "SUPERADMIN";
   const canDelete = canEdit;
@@ -152,7 +147,7 @@ export default function PostPage() {
     try {
       await api.delete(`/api/posts/${post.id}`);
       message.success("Post deleted");
-      navigate("/", { replace: true }); // replace: Back shouldn't return to a deleted post
+      navigate("/", { replace: true }); // so Back doesn't land on the deleted post
     } catch (err) {
       message.error(errorMessage(err));
       setDeleting(false);
@@ -168,11 +163,11 @@ export default function PostPage() {
       </NavLink>
 
       <Card styles={{ body: { padding: isPhone ? 16 : 28 } }}>
-        {/* Laptop/tablet: votes in a column on the left. Phone: votes in a row under the post. */}
+        {/* votes on the left, or in a row under the post on phones */}
         <Flex vertical={isPhone} gap={isPhone ? 16 : 24}>
           {!isPhone && votes}
           <Flex vertical gap={16} style={{ flex: 1, minWidth: 0 }}>
-            {/* Cover banner: a div with a CSS background keeps the 21:9 shape at every width */}
+            {/* background-image div keeps the 21:9 ratio at any width */}
             {coverUrl && (
               <div
                 role="img"
@@ -206,8 +201,7 @@ export default function PostPage() {
               {post.title}
             </Typography.Title>
 
-            {/* Author and times */}
-            <Flex wrap align="center" gap="8px 18px" style={{ paddingBottom: 16, borderBottom: "1px solid #E4E7E4" }}>
+                        <Flex wrap align="center" gap="8px 18px" style={{ paddingBottom: 16, borderBottom: "1px solid #E4E7E4" }}>
               <Flex align="center" gap={8}>
                 <Avatar
                   size={28}
@@ -240,8 +234,7 @@ export default function PostPage() {
               ))}
             </Flex>
 
-            {/* Actions: everyone can copy the link; Edit/Delete only for those allowed */}
-            <Flex wrap align="center" gap={4} style={{ paddingTop: 12, borderTop: "1px solid #E4E7E4" }}>
+                        <Flex wrap align="center" gap={4} style={{ paddingTop: 12, borderTop: "1px solid #E4E7E4" }}>
               <Button type="text" size="small" icon={<LinkOutlined />} onClick={copyLink}>
                 Copy link
               </Button>
@@ -274,7 +267,6 @@ export default function PostPage() {
   );
   const rail = <PostRail author={post.author} isMine={isMine} />;
 
-  // Same layout as Home: rail on the right on laptop, below the post on tablet (2 columns) and phone.
   if (isPhone || isTablet) {
     return (
       <Flex vertical gap={16}>

@@ -32,7 +32,6 @@ import { useAuth } from "../context/AuthContext";
 
 const PAGE_SIZE = 10;
 
-// Role badge: amber for admin roles, plain for users.
 function RoleTag({ role }) {
   if (role === "USER") return <Tag style={{ marginInlineEnd: 0 }}>user</Tag>;
   return (
@@ -42,7 +41,6 @@ function RoleTag({ role }) {
   );
 }
 
-// Avatar + username + email, used in the table and in the phone cards.
 function UserCell({ user }) {
   return (
     <Flex align="center" gap={10} style={{ minWidth: 0 }}>
@@ -63,8 +61,7 @@ function UserCell({ user }) {
   );
 }
 
-// Promote / Demote button for one user, or nothing when no change is allowed.
-// Mirrors the server: only the superadmin changes roles; never their own role or the superadmin's.
+// Same rules as the server: superadmin only, and never on themselves or another superadmin.
 function RoleAction({ target, me, busy, onChange }) {
   if (me.role !== "SUPERADMIN" || target.id === me.id || target.role === "SUPERADMIN") {
     return <Typography.Text type="secondary">—</Typography.Text>;
@@ -96,7 +93,7 @@ export default function AdminUsersPage() {
   const { isPhone } = useScreen();
   const { user: me } = useAuth();
   const { message } = App.useApp();
-  const [busyId, setBusyId] = useState(null); // which row is saving right now
+  const [busyId, setBusyId] = useState(null); // row currently saving
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("search") || "";
   const role = searchParams.get("role") || "all";
@@ -123,7 +120,7 @@ export default function AdminUsersPage() {
       .finally(() => setLoading(false));
   }, [search, role, page]);
 
-  // Change one URL value and go back to page 1 (same idea as Home's filters).
+  // update one filter in the URL and go back to page 1
   function setParam(key, value) {
     const next = new URLSearchParams(searchParams);
     if (value) next.set(key, value);
@@ -139,13 +136,12 @@ export default function AdminUsersPage() {
     setSearchParams(next);
   }
 
-  // PATCH /api/users/:id/promote or /demote, then update just that row.
   async function changeRole(target, action) {
     setBusyId(target.id);
     try {
       const res = await api.patch(`/api/users/${target.id}/${action}`);
       const updated = res.data.user;
-      // If a role filter is on and the user no longer matches it, take them off this list.
+      // drop the row if it no longer matches the role filter
       if (role !== "all" && updated.role.toLowerCase() !== role) {
         setUsers((prev) => prev.filter((u) => u.id !== updated.id));
         setTotal((t) => t - 1);
@@ -154,7 +150,7 @@ export default function AdminUsersPage() {
       }
       message.success(action === "promote" ? `${updated.username} is now an admin` : `${updated.username} is now a user`);
     } catch (err) {
-      message.error(errorMessage(err)); // e.g. 409 if someone else changed it first
+      message.error(errorMessage(err)); // 409 if it was changed in the meantime
     } finally {
       setBusyId(null);
     }
@@ -162,7 +158,6 @@ export default function AdminUsersPage() {
 
   const showActions = me.role === "SUPERADMIN";
 
-  // Table columns: what to show in each column, and how.
   const columns = [
     { title: "User", key: "user", render: (_, u) => <UserCell user={u} /> },
     { title: "Role", dataIndex: "role", key: "role", width: 140, render: (r) => <RoleTag role={r} /> },
@@ -173,8 +168,7 @@ export default function AdminUsersPage() {
       width: 160,
       render: (d) => <Typography.Text type="secondary">{dayjs(d).format("D MMM YYYY")}</Typography.Text>,
     },
-    // Only the superadmin gets the Actions column.
-    ...(showActions
+      ...(showActions
       ? [
           {
             title: "Actions",
@@ -198,10 +192,10 @@ export default function AdminUsersPage() {
         </Typography.Text>
       </div>
 
-      {/* Filters: search box + role switch. Both live in the URL. */}
+      {/* filters are kept in the URL */}
       <Flex wrap gap={12} align="center">
         <Input.Search
-          key={search /* resets the box when the URL changes, e.g. on Back */}
+          key={search /* remount on Back so the box matches the URL */}
           defaultValue={search}
           placeholder="Search by username or email"
           allowClear
@@ -226,7 +220,7 @@ export default function AdminUsersPage() {
       {error ? (
         <Alert type="error" title={error} />
       ) : isPhone ? (
-        // Phone: a table doesn't fit, so each user becomes a small card (as in the design).
+        // phone: cards instead of a table
         loading ? (
           <Flex justify="center" style={{ padding: 48 }}>
             <Spin size="large" />
@@ -262,7 +256,7 @@ export default function AdminUsersPage() {
             columns={columns}
             dataSource={users}
             loading={loading}
-            pagination={false /* we use our own Pagination below, driven by the URL */}
+            pagination={false /* paging is URL-driven, see below */}
             locale={{ emptyText: <Empty description="No users found" /> }}
           />
         </Card>

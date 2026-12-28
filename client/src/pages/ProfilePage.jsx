@@ -6,7 +6,7 @@ import api, { errorMessage, fileUrl } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useScreen } from "../hooks/useScreen";
 
-// Same rules as the server (server/src/utils/userValidators.js and authValidators.js).
+// same limits as server/src/utils/userValidators.js and authValidators.js
 const USERNAME_RE = /^[a-z0-9_]{3,30}$/;
 const BIO_MAX = 500;
 const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -17,13 +17,13 @@ export default function ProfilePage() {
   const { message } = App.useApp();
   const { isPhone } = useScreen();
   const [form] = Form.useForm();
-  const bio = Form.useWatch("bio", form) ?? ""; // the text as you type, for the counter
+  const bio = Form.useWatch("bio", form) ?? "";
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
   const isAdmin = user.role === "ADMIN" || user.role === "SUPERADMIN";
 
-  // The avatar uploads as soon as you pick it (unlike the post cover, there is nothing else to save first).
+  // avatar uploads straight away, there's nothing else to save first
   async function uploadAvatar(file) {
     if (!AVATAR_TYPES.includes(file.type)) {
       message.error("Please choose a JPG, PNG or WebP image.");
@@ -38,14 +38,14 @@ export default function ProfilePage() {
       const data = new FormData();
       data.append("image", file);
       const res = await api.post("/api/users/me/avatar", data);
-      setUser(res.data.user); // the header pill updates too
+      setUser(res.data.user); // updates the header too
       message.success("Photo updated");
     } catch (err) {
       message.error(errorMessage(err));
     } finally {
       setUploading(false);
     }
-    return false; // we uploaded it ourselves
+    return false; // stop antd's own upload
   }
 
   async function saveProfile(values) {
@@ -77,8 +77,7 @@ export default function ProfilePage() {
         Profile
       </Typography.Title>
 
-      {/* Summary card: photo, name, role, email, joined */}
-      <Card styles={{ body: { padding: isPhone ? 16 : 28 } }}>
+            <Card styles={{ body: { padding: isPhone ? 16 : 28 } }}>
         <Flex vertical={isPhone} align={isPhone ? "center" : "center"} gap={20}>
           <Flex vertical align="center" gap={8}>
             <Avatar
@@ -122,8 +121,7 @@ export default function ProfilePage() {
         </Flex>
       </Card>
 
-      {/* Edit card */}
-      <Card title="Edit profile" styles={{ body: { padding: isPhone ? 16 : 28 } }}>
+            <Card title="Edit profile" styles={{ body: { padding: isPhone ? 16 : 28 } }}>
         <Form
           form={form}
           layout="vertical"
@@ -142,7 +140,7 @@ export default function ProfilePage() {
           >
             <Input prefix={<UserOutlined />} maxLength={30} />
           </Form.Item>
-          {/* The counter lives in the help line (not antd's showCount, which overlapped it on phones) */}
+          {/* own counter: antd's showCount overlapped the help text on phones */}
           <Form.Item
             name="bio"
             label="Bio"

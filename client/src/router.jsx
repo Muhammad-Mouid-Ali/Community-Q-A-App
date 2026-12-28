@@ -36,7 +36,7 @@ export const router = createBrowserRouter([
     element: <AppLayout />,
     children: [
       { index: true, element: <HomePage /> },
-      // :id is a URL parameter: /posts/7 gives id = "7". The exact "posts/new" below still wins for /posts/new.
+      // "posts/new" below is a static segment, so it wins over :id
       { path: "posts/:id", element: <PostPage /> },
       {
         element: <ProtectedRoute />,
@@ -46,7 +46,7 @@ export const router = createBrowserRouter([
           { path: "notifications", element: <NotificationsPage /> },
           { path: "profile", element: <ProfilePage /> },
           { path: "my-posts", element: <MyPostsPage /> },
-          // Admin pages: logged in (ProtectedRoute) AND admin or superadmin (AdminRoute).
+          // AdminRoute sits inside ProtectedRoute: logged in first, then the role check
           {
             element: <AdminRoute />,
             children: [{ path: "admin/users", element: <AdminUsersPage /> }],

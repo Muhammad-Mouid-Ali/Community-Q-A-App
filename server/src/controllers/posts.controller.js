@@ -155,7 +155,7 @@ async function deletePost(req, res) {
   // The database cascades the delete to the post's comments, votes, post_tags and notifications.
   // deleteMany doesn't throw if someone else deleted it a moment ago.
   await prisma.post.deleteMany({ where: { id } });
-  await removeUpload(coverImageUrl); // the cover image file goes too
+  await removeUpload(coverImageUrl);
   res.status(204).end();
 }
 

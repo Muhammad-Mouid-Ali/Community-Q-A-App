@@ -33,8 +33,7 @@ const tips = [
   { icon: <MessageOutlined />, text: "Be kind in comments" },
 ];
 
-// The two cards on the right ("rail"): on laptop a 300px column, on tablet and phone
-// they move under the posts.
+// side cards: right column on laptop, below the posts otherwise
 function HomeRail({ onAsk }) {
   return (
     <>
@@ -122,7 +121,7 @@ export default function HomePage() {
     api
       .get("/api/tags")
       .then((res) => setTags(res.data.tags))
-      .catch(() => setTags([])); // the filter just stays empty if this fails
+      .catch(() => setTags([]));
   }, []);
 
   useEffect(() => {
@@ -144,10 +143,10 @@ export default function HomePage() {
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [search, tag, page, userId]); // userId: reload after login/logout so your votes show
+  }, [search, tag, page, userId]); // userId: refetch so myVote is right after login/logout
 
   function changePage(newPage) {
-    const next = new URLSearchParams(searchParams); // copy, keeps ?search
+    const next = new URLSearchParams(searchParams);
     if (newPage === 1) next.delete("page");
     else next.set("page", newPage);
     setSearchParams(next);
@@ -155,10 +154,10 @@ export default function HomePage() {
   }
 
   function changeTag(newTag) {
-    const next = new URLSearchParams(searchParams); // keeps ?search
+    const next = new URLSearchParams(searchParams);
     if (newTag) next.set("tag", newTag);
     else next.delete("tag");
-    next.delete("page"); // a new filter starts on page 1
+    next.delete("page");
     setSearchParams(next);
   }
 
@@ -243,7 +242,6 @@ export default function HomePage() {
 
   const rail = <HomeRail onAsk={() => navigate("/posts/new")} />;
 
-  // Laptop: posts and rail side by side. Tablet: rail below in two columns. Phone: rail below, stacked.
   if (railBelow) {
     return (
       <Flex vertical gap={16}>

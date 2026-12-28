@@ -10,8 +10,8 @@ const features = [
   { icon: <BellOutlined />, title: "Never miss a reply", text: "Get notified when someone comments or replies." },
 ];
 
-// Shared frame for /login and /register: teal brand panel + white form side.
-// Laptop: side by side. Tablet: brand panel on top, without the feature list. Phone: no brand panel.
+// Layout for /login and /register.
+// laptop: brand panel beside the form, tablet: panel on top (no feature list), phone: form only
 export default function AuthLayout() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -87,7 +87,7 @@ export default function AuthLayout() {
               <Logo size={40} />
             </NavLink>
           )}
-          {/* Tabs switch between the two pages and keep "where to go back to" (state.from). */}
+          {/* pass state.from along so we still return to the right page after switching tabs */}
           <Segmented
             block
             size="large"
