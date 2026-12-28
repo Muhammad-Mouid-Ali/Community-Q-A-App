@@ -13,6 +13,8 @@ import EditPostPage from "./pages/EditPostPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import ProfilePage from "./pages/ProfilePage";
 import MyPostsPage from "./pages/MyPostsPage";
+import AdminRoute from "./components/AdminRoute";
+import AdminUsersPage from "./pages/AdminUsersPage";
 
 export const router = createBrowserRouter([
   // Sign in / Create account have their own full-screen layout (no header or menu).
@@ -44,6 +46,11 @@ export const router = createBrowserRouter([
           { path: "notifications", element: <NotificationsPage /> },
           { path: "profile", element: <ProfilePage /> },
           { path: "my-posts", element: <MyPostsPage /> },
+          // Admin pages: logged in (ProtectedRoute) AND admin or superadmin (AdminRoute).
+          {
+            element: <AdminRoute />,
+            children: [{ path: "admin/users", element: <AdminUsersPage /> }],
+          },
         ],
       },
       { path: "*", element: <NotFoundPage /> },
