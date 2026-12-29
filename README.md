@@ -2,6 +2,8 @@
 
 A community question-and-answer / knowledge base app.
 
+**Live website:** https://community-q-a-app.vercel.app/
+
 **Stack:** Express 5 + PostgreSQL (Prisma 7) API in [`server/`](server/), React 19 (Vite) + Ant Design 6 in [`client/`](client/). See [Frontend](#frontend) for what the app does.
 
 ## Getting started
