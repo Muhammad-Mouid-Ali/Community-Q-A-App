@@ -163,6 +163,19 @@ export default function HomePage() {
 
   const railBelow = isPhone || isTablet;
 
+  // The line under the title. The number is shown only once the posts have arrived.
+  const filtered = Boolean(search || tag);
+  let summary = "";
+  if (loading) {
+    summary = "Loading posts…";
+  } else if (!error && filtered) {
+    summary = `${total} ${total === 1 ? "result" : "results"}`;
+    if (search) summary += ` for “${search}”`;
+    if (tag) summary += ` tagged “${tag}”`;
+  } else if (!error) {
+    summary = `Newest first · ${total} ${total === 1 ? "post" : "posts"}`;
+  }
+
   const feed = (
     <Flex vertical gap={16} style={{ flex: 1, minWidth: 0 }}>
       <div>
@@ -192,12 +205,10 @@ export default function HomePage() {
             style={{ width: isPhone ? "100%" : 220 }}
           />
         </Flex>
-        {search || tag ? (
+        {filtered ? (
           <Flex align="center" gap={8} wrap>
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-              <SearchOutlined /> {total} results
-              {search && ` for “${search}”`}
-              {tag && ` tagged “${tag}”`}
+              {summary && <SearchOutlined />} {summary}
             </Typography.Text>
             <Button
               size="small"
@@ -209,7 +220,7 @@ export default function HomePage() {
           </Flex>
         ) : (
           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-            <ClockCircleOutlined /> Newest first · {total} posts
+            {summary && <ClockCircleOutlined />} {summary}
           </Typography.Text>
         )}
       </div>
